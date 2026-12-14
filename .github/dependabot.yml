@@ -1,40 +1,62 @@
-# Dependabot (readme 2.5): actualizaciones semanales, un PR agrupado por ecosistema y como mucho 3 abiertos.
+# Dependabot (readme 2.5): actualizaciones mensuales, un PR agrupado por ecosistema y como mucho 3 abiertos.
+# Las versiones mayores se ignoran en todos los ecosistemas: se suben a mano, con su ticket. Los avisos de seguridad
+# no se ignoran (las reglas "version-update" solo afectan a las actualizaciones de versión).
 version: 2
 updates:
   - package-ecosystem: maven
-    directory: /backend
+    directories:
+      - /backend
+      - /e2e
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 3
     groups:
       maven:
         patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # El stack fija Spring Boot 4.1.x y Spring AI 2.0.x: solo parches.
+      - dependency-name: "org.springframework.boot:*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "org.springframework.ai:*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: npm
     directory: /frontend
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 3
     groups:
       npm:
         patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 3
     groups:
       github-actions:
         patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directories:
       - /backend
       - /frontend
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 3
     groups:
       docker:
         patterns: ["*"]
+    ignore:
+      # Incluye eclipse-temurin (Java 21) y node (22).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
