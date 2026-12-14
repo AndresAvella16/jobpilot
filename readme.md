@@ -45,9 +45,11 @@ Stack: **Java 21 + Spring Boot 4** (API REST), **PostgreSQL**, **React + TypeScr
 
 ### 0.5. URL o archivo comprimido del repositorio
 
-https://github.com/AndresAvella16/AI4Devs-finalproject
+https://github.com/AndresAvella16/jobpilot
 
-Ramas de entrega:
+**Entrega original:** el proyecto se entregó en el repositorio del máster, en la rama [`final-project-aan`](https://github.com/AndresAvella16/AI4Devs-finalproject/tree/final-project-aan). Después se movió a este repositorio con el historial de `main` (el motivo está en [2.4](#por-qué-la-ci-es-ligera-y-el-cambio-de-repositorio)).
+
+Ramas de entrega (en el [repositorio del máster](https://github.com/AndresAvella16/AI4Devs-finalproject)):
 
 | Entrega | Rama |
 |---|---|
@@ -239,8 +241,8 @@ flowchart LR
 #### Paso 1 — Clonar y crear el `.env`
 
 ```bash
-git clone https://github.com/AndresAvella16/AI4Devs-finalproject.git
-cd AI4Devs-finalproject
+git clone https://github.com/AndresAvella16/jobpilot.git
+cd jobpilot
 cp .env.example .env               # PowerShell: Copy-Item .env.example .env
 ```
 
@@ -415,7 +417,7 @@ La primera ejecución de Playwright descarga Chromium. Por defecto va sin ventan
 cd backend && ./mvnw verify -Pllm-live    # sin ANTHROPIC_API_KEY los tests se saltan
 ```
 
-Son los mismos pasos que la CI (`.github/workflows/ci.yml`, ver 2.4), que ahora se ejecutan en local porque GitHub Actions está desactivado en el repositorio (ver [Estado de la CI](#estado-de-la-ci-github-actions-desactivado)).
+Son los mismos pasos que la CI (`.github/workflows/ci.yml`, ver 2.4). Conviene ejecutarlos en local antes de abrir la PR.
 
 ---
 
@@ -499,7 +501,7 @@ flowchart LR
 | Documentos | Apache PDFBox 3.0 (leer el CV) · CommonMark 0.32 + OpenHTMLtoPDF 1.1 (Markdown → HTML → PDF) | Librerías Java maduras y sin servicios externos. |
 | Límites de uso | Bucket4j 8.14 | Límite de llamadas a la IA por usuario y de intentos de login, en memoria (ver 2.5). |
 | Tests | JUnit 6 (Jupiter 6.0.3) · Mockito · AssertJ · Testcontainers · MockMvc · JaCoCo · Vitest 5 · React Testing Library · MSW 2 · Playwright for Java 1.64 | Cubren unitarios, integración y E2E con el mismo lenguaje en el backend y el E2E. |
-| Infraestructura | Docker · Docker Compose · GitHub Actions (desactivado por GitHub, ver 2.4) · Dependabot | Puesta en marcha en local con un comando y CI en cada push. |
+| Infraestructura | Docker · Docker Compose · GitHub Actions · Dependabot | Puesta en marcha en local con un comando y CI en cada PR hacia `main` (ver 2.4). |
 
 
 | Componente | Tecnología | Responsabilidad |
@@ -521,14 +523,14 @@ flowchart LR
 | **Persistencia** | PostgreSQL 16, Spring Data JPA (Hibernate), Flyway | Modelo relacional, migraciones versionadas y datos de prueba. |
 | **Módulo `shared`** | Spring Security, Bucket4j, Bean Validation | Configuración (`Clock` de `Europe/Madrid`, OpenAPI, comprobación de variables obligatorias), seguridad JWT, límites de peticiones, validadores comunes y el `@RestControllerAdvice` único que devuelve `ProblemDetail`. |
 | **Tests** | JUnit 6, Mockito, AssertJ, Testcontainers, MockMvc, JaCoCo, Vitest, React Testing Library, MSW, Playwright for Java | Ver sección 2.6. |
-| **CI** | GitHub Actions | Build, tests y lint en cada push y PR (desactivado por GitHub desde el 11/11/2026; se verifica en local con los mismos pasos, ver 2.4). |
+| **CI** | GitHub Actions | Build, tests y lint en las PRs hacia `main` y en los push a `main`; E2E solo en las PRs (ver 2.4). |
 
 ### **2.3. Descripción de alto nivel del proyecto y estructura de ficheros**
 
 Monorepo con tres proyectos: `backend` (Maven), `frontend` (npm) y `e2e` (Maven + Playwright). El backend sigue *package-by-feature* con capas dentro de cada módulo; el frontend se organiza en `features/` con la misma división funcional, de modo que cada historia de usuario se localiza fácilmente en ambos lados.
 
 ```
-AI4Devs-finalproject/
+jobpilot/
 ├── backend/
 │   ├── pom.xml · mvnw · Dockerfile
 │   └── src/
@@ -571,7 +573,7 @@ AI4Devs-finalproject/
 │       ├── components/              # componentes UI reutilizables
 │       └── test/                    # setup de Vitest y handlers de MSW
 ├── e2e/                             # tests E2E con Playwright for Java (pom.xml, mvnw, MainFlowE2ETest, RegistrationE2ETest)
-├── docs/screenshots/                # capturas de la app y de la CI
+├── docs/screenshots/                # capturas de la app y de la CI del repositorio del máster
 ├── scripts/smoke-test.sh            # smoke test HTTP del stack de Compose (CI, job e2e)
 ├── .github/
 │   ├── workflows/ci.yml
@@ -604,35 +606,29 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    P["push / PR"] --> B1["backend:<br/>./mvnw verify<br/>unit + IT (Testcontainers)"]
+    P["PR hacia main /<br/>push a main"] --> B1["backend:<br/>./mvnw verify<br/>unit + IT (Testcontainers)"]
     P --> F1["frontend:<br/>npm ci · lint · test · build"]
-    B1 --> E["e2e:<br/>docker-compose.e2e.yml (LLM_MODE=fake)<br/>smoke test · Playwright (JP-QA-01)"]
+    B1 --> E["e2e (solo en las PRs):<br/>docker-compose.e2e.yml (LLM_MODE=fake)<br/>smoke test · Playwright (JP-QA-01)"]
     F1 --> E
 ```
 
-- `backend` y `frontend` se ejecutan en paralelo; `e2e` solo si los dos pasan. No hay job de despliegue (fuera de alcance, ver más abajo).
-- El job `e2e` genera en cada ejecución credenciales de un solo uso (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`), comprueba que `docker-compose.e2e.yml` fija `LLM_MODE=fake` aunque el entorno diga `real`, levanta el stack con `--wait`, ejecuta `scripts/smoke-test.sh` y después la suite de Playwright (`e2e/`, JP-QA-01): instala Chromium con sus dependencias (`./mvnw exec:java -Dexec.args="install --with-deps chromium"`) y ejecuta `./mvnw test`. Si falla, sube como artefacto las trazas de Playwright y las capturas (`e2e/target/e2e-artifacts/`).
+- `backend` y `frontend` se ejecutan en paralelo; `e2e` solo en las PRs y si los dos pasan. No hay job de despliegue (fuera de alcance, ver más abajo).
+- El job `e2e` genera en cada ejecución credenciales de un solo uso (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`), comprueba que `docker-compose.e2e.yml` fija `LLM_MODE=fake` aunque el entorno diga `real`, levanta el stack con `--wait`, ejecuta `scripts/smoke-test.sh` y después la suite de Playwright (`e2e/`, JP-QA-01): instala Chromium con sus dependencias (`./mvnw exec:java -Dexec.args="install --with-deps chromium"`; si Chromium ya está en la caché, solo las dependencias, con `install-deps`) y ejecuta `./mvnw test`. Si falla, sube como artefacto las trazas de Playwright y las capturas (`e2e/target/e2e-artifacts/`).
 - La CI no usa secretos del repositorio ni llama a la API de Anthropic.
 - Imágenes: `backend/Dockerfile` (Maven → `eclipse-temurin:21-jre`, usuario sin privilegios, *healthcheck* con `curl` contra `/actuator/health`; si la imagen base dejara de traer `curl`, se instala al construir) y `frontend/Dockerfile` (Node 22 → `nginx:1.28-alpine`; `nginx.conf` sirve la SPA, reenvía `/api/` al backend y añade las cabeceras de seguridad de 2.5).
 
-#### Estado de la CI: GitHub Actions desactivado
+#### Por qué la CI es ligera y el cambio de repositorio
 
-El **11/11/2026** GitHub desactivó Actions en el repositorio. La pestaña *Actions* muestra *"GitHub Actions is currently disabled for this repository. Please reach out to GitHub Support for assistance."* y el soporte de las cuentas gratuitas no revisa el caso.
+El 11/11/2026, tras un uso intensivo de la CI, GitHub desactivó Actions en el [repositorio del máster](https://github.com/AndresAvella16/AI4Devs-finalproject). El mensaje no indicaba el motivo. Las PRs #20 y #21 de la entrega se fusionaron ejecutando en local los mismos pasos de `ci.yml`. Después el proyecto se movió a este repositorio y la CI se rehízo para gastar muchos menos minutos (JP-OPS-02):
 
-- **Hasta entonces, las 41 ejecuciones del workflow `CI` terminaron en verde** (los tres jobs). La n.º 42, la del push de JP-BE-07, se quedó en cola y no llegó a ejecutarse.
+- **Disparadores:** solo las PRs hacia `main` y los push a `main`. Un push a una rama sin PR no lanza nada.
+- **`e2e` solo en las PRs:** construye las imágenes, levanta el stack y pasa Playwright.
+- **Sin CI para la documentación:** si solo cambian `**/*.md` o `docs/**`, no se ejecuta.
+- **`concurrency` con `cancel-in-progress`:** un push nuevo cancela la ejecución anterior de la misma rama o PR.
+- **Cachés:** Maven, npm y Chromium. La de Chromium depende de `e2e/pom.xml` y se comparte entre los push de una misma PR. Cada PR lo descarga una vez, porque GitHub no comparte cachés entre PRs y en `main` no hay `e2e` que la cree.
+- **Dependabot** mensual en vez de semanal (ver 2.5).
 
-  ![GitHub Actions desactivado: 41 ejecuciones en verde y la 42 en cola](docs/screenshots/github-actions-desactivado.png)
-
-- **Desde entonces se verifica en local con los mismos pasos que `ci.yml`.** Son los de "Ejecutar los tests" de la sección 1.4:
-  - `backend`: `./mvnw -B -ntp verify`.
-  - `frontend`: `npm ci`, `lint`, `test` y `build`.
-  - `e2e`: credenciales de un solo uso, comprobación de que el stack fuerza `LLM_MODE=fake`, `docker compose -f docker-compose.e2e.yml up -d --build --wait`, smoke test, Playwright y `down -v`.
-
-  Así se fusionaron las PRs #20 (JP-BE-07) y #21 (JP-FE-05), con los tres jobs en verde a la primera:
-
-  ![Verificación local equivalente a ci.yml](docs/screenshots/ci-local-verificacion.png)
-
-- **El workflow sigue en el repositorio** (`.github/workflows/ci.yml`) sin cambios y volverá a ejecutarse en cada push y PR si GitHub reactiva Actions.
+**Límite conocido:** los E2E prueban la PR ya fusionada con el `main` de ese momento. Si `main` avanza después, la combinación final solo pasa `backend` y `frontend`. Con varias PRs abiertas que puedan afectarse, hay que actualizar la rama con `main` antes de fusionar, para que se repitan los E2E.
 
 **Despliegue: fuera de alcance**
 
@@ -663,7 +659,7 @@ El despliegue público es opcional en el máster y no se ha hecho. La evidencia 
 | **Gestión de secretos** | Variables de entorno; `.env` está en `.gitignore` y `.env.example` va con los valores vacíos. |
 | **Errores seguros** | Manejador global (`@RestControllerAdvice`) que devuelve `ProblemDetail` sin trazas internas. |
 | **Datos personales** | El CV contiene datos personales: solo se guarda lo necesario (texto extraído y perfil), se borra en cascada al eliminar la cuenta y nunca se envía al LLM nada que no haga falta para la tarea. Tampoco el nombre ni el email: la carta generada termina en la despedida y el servidor añade el `full_name` como firma antes de guardarla (JP-BE-07). |
-| **Dependencias** | Dependabot (`.github/dependabot.yml`) para Maven, npm, GitHub Actions y las imágenes Docker: revisión semanal, un PR agrupado por ecosistema y como mucho 3 PRs abiertos por ecosistema. |
+| **Dependencias** | Dependabot (`.github/dependabot.yml`) para Maven, npm, GitHub Actions y las imágenes Docker, en `/backend`, `/frontend` y `/e2e`: revisión mensual, un PR agrupado por ecosistema y como mucho 3 PRs abiertos por ecosistema. Ignora las versiones mayores y, en Spring Boot y Spring AI, también las menores (el stack fija 4.1.x y 2.0.x); se suben a mano. |
 
 ### **2.6. Tests**
 
@@ -680,7 +676,7 @@ La estrategia sigue la pirámide de tests y la recomendación del máster para s
 | Stack completo | `scripts/smoke-test.sh` contra `docker-compose.e2e.yml` | Smoke test HTTP | Health, nginx (fallback de la SPA, CSP, proxy `/api`), login y comprobación de que el JS no lleva una URL absoluta de la API. |
 | E2E (JP-QA-01, JP-FE-02, JP-FE-05) | Playwright for Java + JUnit (`e2e/`) contra `docker-compose.e2e.yml` | 2 | Flujo principal completo (ver abajo), desde el registro y la subida del CV hasta la carta, el PDF y el tablero, y registro. |
 | Validación con el LLM real | `LlmLiveIT` (`@Tag("llm-live")`) | Fuera de `verify` | Solo a mano, con `-Pllm-live` y API key (ver abajo). |
-| CI | GitHub Actions | 3 jobs | `backend` y `frontend` en paralelo; `e2e` (smoke test + Playwright) si los dos pasan. GitHub Actions está desactivado desde el 11/11/2026: se ejecutan los mismos pasos en local (ver [Estado de la CI](#estado-de-la-ci-github-actions-desactivado)). |
+| CI | GitHub Actions | 3 jobs | `backend` y `frontend` en paralelo; `e2e` (smoke test + Playwright) solo en las PRs y si los dos pasan (ver 2.4). |
 
 Además, en cada ticket se hizo una **prueba manual con el stack real** (perfil `dev` o Docker Compose). Detectó problemas que los tests automáticos no veían: un `.env` mal formado, una URL de la API absoluta que la CSP bloqueaba, la IP del cliente falsificable a través de nginx y un error de validación de la URL que no se mostraba.
 
@@ -1865,7 +1861,7 @@ Escenario: Seguimiento vencido
 
 **Backlog del MVP (vista general y estado final)**
 
-Los 18 tickets del backlog están hechos y fusionados en `main`. Lo que queda fuera (S1, S2, despliegue) y la deuda técnica están en la [sección 8](#8-deuda-técnica-y-fuera-de-alcance).
+Los 18 tickets del MVP están hechos y fusionados en `main`; JP-OPS-02 es posterior a la entrega. Los números de PR de la tabla son del repositorio del máster (ver [sección 7](#7-pull-requests)). Lo que queda fuera (S1, S2, despliegue) y la deuda técnica están en la [sección 8](#8-deuda-técnica-y-fuera-de-alcance).
 
 | ID | Tipo | Título | HU | SP | Estado |
 |---|---|---|---|---|---|
@@ -1887,6 +1883,7 @@ Los 18 tickets del backlog están hechos y fusionados en `main`. Lo que queda fu
 | JP-QA-01 | Tests | Suite E2E del flujo principal con Playwright | Todas | 3 | ✅ Hecho (PR #17) |
 | JP-OPS-01 | DevOps | Docker Compose y pipeline de CI en GitHub Actions | — | 3 | ✅ Hecho (PR #7); el deploy opcional, fuera de alcance |
 | JP-AI-01 | Tests | Validación con el LLM real (`@Tag("llm-live")`, fuera de la CI) | HU-02, HU-03 | 2 | ✅ Hecho (PR #14) |
+| JP-OPS-02 | DevOps | CI ligera: menos minutos de GitHub Actions, Dependabot mensual y cambio de repositorio (ver 2.4) | — | 1 | ✅ Hecho ([PR en este repositorio](https://github.com/AndresAvella16/jobpilot/pulls?q=is%3Apr+head%3Achore%2FJP-OPS-02-ci-ligera)) |
 
 A continuación se detallan los tres tickets representativos que pide la plantilla: uno de base de datos, uno de backend y uno de frontend.
 
@@ -1932,7 +1929,7 @@ Crear la migración inicial de Flyway con todas las tablas del modelo de datos (
 - `ConstraintsIT`: un caso por restricción crítica, incluidos los dos de FK compuesta (se espera `DataIntegrityViolationException`).
 - `CascadeDeleteIT`: borra un usuario y comprueba que quedan 0 filas relacionadas.
 
-**Definición de hecho:** migraciones revisadas, tests en verde en la CI (o, desde que GitHub desactivó Actions, en la verificación local equivalente, ver 2.4), diagrama de la sección 3 actualizado si ha cambiado algo, PR aprobado.
+**Definición de hecho:** migraciones revisadas, tests en verde en la CI, diagrama de la sección 3 actualizado si ha cambiado algo, PR aprobado.
 
 ### Ticket 2 — JP-BE-06: Análisis de encaje (`MatchScoreCalculator` y `POST /offers/{offerId}/analysis`)
 
@@ -1985,7 +1982,7 @@ Implementar el análisis de encaje entre el perfil del usuario y una oferta. El 
 - `MatchAnalysisServiceTest` (Mockito): orquestación, orden de las comprobaciones (404 → 409), no se llama al LLM ni se gasta cupo si no hay perfil, y no se guarda nada si el LLM falla.
 - `AnalysisControllerIT` (Testcontainers + MockMvc + `FakeLlmGateway`): 201 / 401 / 404 / 409.
 
-**Definición de hecho:** cobertura ≥ 90 % en `analysis.domain` (la comprueba JaCoCo en `mvnw verify`: `jacoco:check` sobre las líneas de ese paquete, con los unitarios y los IT; informe en `backend/target/site/jacoco/index.html`), tests en verde en la CI (o, desde que GitHub desactivó Actions, en la verificación local equivalente, ver 2.4), contrato OpenAPI actualizado, PR revisado.
+**Definición de hecho:** cobertura ≥ 90 % en `analysis.domain` (la comprueba JaCoCo en `mvnw verify`: `jacoco:check` sobre las líneas de ese paquete, con los unitarios y los IT; informe en `backend/target/site/jacoco/index.html`), tests en verde en la CI, contrato OpenAPI actualizado, PR revisado.
 
 ### Ticket 3 — JP-FE-06: Tablero kanban de candidaturas
 
@@ -2038,6 +2035,8 @@ Crear la página `/tablero`, con las candidaturas del usuario en 5 columnas y la
 ## 7. Pull Requests
 
 Cada ticket se desarrolla en su propia rama y se fusiona en `main` con una PR **dentro de mi repositorio**. Las PRs no son la entrega: la entrega es rama + Typeform. Convención: una rama por ticket (`feat/JP-XX-NN-descripcion`), título con [Conventional Commits](https://www.conventionalcommits.org/), descripción con el resumen de la fase 5 de `/ticket` (qué se ha hecho, tests, decisiones y cambios en el readme) y **CI en verde antes de fusionar** (desde la PR #7). Las PRs #20 y #21 se fusionaron con la verificación local equivalente, porque GitHub había desactivado Actions (ver 2.4).
+
+> **Numeración:** las PRs de esta sección y las que se citan en el resto del readme (#1–#23) son del [repositorio del máster](https://github.com/AndresAvella16/AI4Devs-finalproject/pulls?q=is%3Apr), donde se hizo la entrega. En este repositorio la numeración empezó de cero: aquí las #1–#4 son de Dependabot y no tienen relación con las de la tabla.
 
 **Pull Request 1** — [#1 `feat(backend): scaffolding Spring Boot, configuración y manejo global de errores`](https://github.com/AndresAvella16/AI4Devs-finalproject/pull/1) (JP-BE-01)
 
@@ -2096,7 +2095,6 @@ Cada ticket se desarrolla en su propia rama y se fusiona en `main` con una PR **
 - **Should-have S1 (preparación de entrevista) y S2 (recordatorios por email):** no se han implementado. Eran deseables, fuera del alcance obligatorio (ver 1.2).
 - **Despliegue público:** es opcional en el máster y no se ha hecho. La evidencia de funcionamiento es el vídeo (ver 0.4) y el repositorio con credenciales de prueba y pasos de verificación (ver 1.4). El diseño previsto está en 2.4.
 - **Decisiones explícitas de producto:** ni scraping de portales de empleo ni envío automático de candidaturas (ver 1.2).
-- **CI en GitHub Actions desactivada por GitHub (11/11/2026):** es externo al proyecto. Desde entonces se verifica en local con los mismos pasos de `ci.yml` (ver 2.4).
 
 ### 8.2. Deuda técnica conocida
 

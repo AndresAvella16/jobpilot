@@ -1,14 +1,24 @@
-# CI de JobPilot (JP-OPS-01, readme 2.4): en cada push y PR.
+# CI de JobPilot (JP-OPS-01, JP-OPS-02, readme 2.4): en las PRs hacia main y en los push a main.
 #   backend  → ./mvnw verify (unitarios + integración con Testcontainers)
 #   frontend → npm ci · lint · test · build
-#   e2e      → stack de docker-compose.e2e.yml (LLM_MODE=fake) + smoke test + Playwright (JP-QA-01)
+#   e2e      → stack de docker-compose.e2e.yml (LLM_MODE=fake) + smoke test + Playwright (JP-QA-01); solo en las PRs
+# Para gastar pocos minutos (JP-OPS-02): un push a una rama sin PR no lanza nada, los cambios solo de documentación
+# tampoco, y un push nuevo cancela la ejecución anterior de la misma rama o PR.
 # Nunca llama a la API de Anthropic ni usa secretos del repositorio: las credenciales del E2E se generan aquí.
 
 name: CI
 
 on:
   push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
   pull_request:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
 
 permissions:
   contents: read
@@ -72,6 +82,7 @@ jobs:
   e2e:
     name: e2e (docker compose + smoke test + Playwright)
     needs: [backend, frontend]
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -112,9 +123,25 @@ jobs:
           cache-dependency-path: e2e/pom.xml
 
       # "sh ./mvnw": no depende de que el bit de ejecución de e2e/mvnw esté guardado en Git (se creó en Windows).
+      # La versión de Chromium depende de la de Playwright, que está en e2e/pom.xml. La caché se comparte entre los
+      # push de una misma PR, no entre PRs.
+      - name: Caché de Chromium
+        id: playwright-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('e2e/pom.xml') }}
+
       - name: Instalar Chromium para Playwright
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         working-directory: e2e
         run: sh ./mvnw -B -ntp exec:java -Dexec.args="install --with-deps chromium"
+
+      # Las librerías del sistema no están en la caché.
+      - name: Instalar las dependencias de Chromium (con caché)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        working-directory: e2e
+        run: sh ./mvnw -B -ntp exec:java -Dexec.args="install-deps chromium"
 
       - name: E2E con Playwright
         working-directory: e2e
