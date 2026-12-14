@@ -16,7 +16,7 @@ ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 RUN npm run build
 
 # ---- Runtime ----
-FROM nginx:1.28-alpine
+FROM nginx:1.29-alpine
 
 # El HEALTHCHECK usa wget. La imagen base lo trae (busybox), pero no lo garantiza: si falta, se instala.
 RUN command -v wget >/dev/null || apk add --no-cache wget
