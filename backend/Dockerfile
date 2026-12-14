@@ -3,7 +3,7 @@
 # Los tests no se ejecutan aquí: los ejecuta la CI con ./mvnw verify.
 
 # ---- Build ----
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:25-jdk AS build
 WORKDIR /workspace
 
 # Primero solo el wrapper y el pom: la capa de dependencias se reutiliza mientras no cambie el pom.
@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q package -DskipTests \
     && cp target/jobpilot-backend-*.jar /workspace/app.jar
 
 # ---- Runtime ----
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 
 # El HEALTHCHECK usa curl. La imagen base lo trae hoy, pero no lo garantiza: si falta, se instala.
 RUN command -v curl >/dev/null \

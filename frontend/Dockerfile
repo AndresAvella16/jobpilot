@@ -3,7 +3,7 @@
 # Los tests y el lint no se ejecutan aquí: los ejecuta la CI.
 
 # ---- Build ----
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -16,7 +16,7 @@ ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 RUN npm run build
 
 # ---- Runtime ----
-FROM nginx:1.28-alpine
+FROM nginx:1.29-alpine
 
 # El HEALTHCHECK usa wget. La imagen base lo trae (busybox), pero no lo garantiza: si falta, se instala.
 RUN command -v wget >/dev/null || apk add --no-cache wget
