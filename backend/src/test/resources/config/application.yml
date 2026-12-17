@@ -4,3 +4,6 @@ jobpilot:
   security:
     jwt:
       secret: test-only-secreto-jwt-ficticio-de-al-menos-32-bytes
+  # Los tests nunca llaman a Jooble, aunque el .env (que importa el perfil dev) o la máquina digan JOB_SOURCE_MODE=jooble.
+  job-search:
+    source-mode: fake

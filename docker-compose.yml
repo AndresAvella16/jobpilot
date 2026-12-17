@@ -37,6 +37,8 @@ services:
       LLM_MODE: ${LLM_MODE:-fake}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+      JOB_SOURCE_MODE: ${JOB_SOURCE_MODE:-}
+      JOOBLE_API_KEY: ${JOOBLE_API_KEY:-}
     ports:
       - "8080:8080"
     depends_on:
