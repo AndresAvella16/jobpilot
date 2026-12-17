@@ -127,7 +127,7 @@ Si algún requisito obligatorio es `NO_CUMPLE`, el análisis muestra además el 
 
 | # | Funcionalidad | Descripción |
 |---|---|---|
-| F6 | **Búsqueda automática de ofertas** | **Desactivada por defecto**: cada usuario la activa con un interruptor y, mientras está desactivada, no se busca ni se gasta nada. El flujo manual ("Nueva oferta") no cambia. Con ella activada, el backend consulta cada día a las 8:00 (y con el botón "Buscar ahora") la **API oficial de Jooble** con los puestos (1–3, propuestos a partir del perfil y editables), la ciudad y el radio del usuario. Un **filtro en Java, sin IA**, descarta las ofertas sin ninguna tecnología del perfil, las de nivel senior, lead o arquitecto si el perfil tiene menos de 5 años de experiencia, las remotas si el usuario no las acepta, las de más de 30 días y las repetidas. Las que pasan se muestran en "Ofertas para ti", ordenadas por **coincidencias técnicas** (cuántas habilidades del perfil aparecen en el título y el extracto). Con "Me interesa", el usuario abre el enlace, pega el texto completo y la oferta entra en el flujo de siempre (F2–F5); con "Descartar" desaparece y no vuelve a salir. Ver HU-06. |
+| F6 | **Búsqueda automática de ofertas** | **Desactivada por defecto**: cada usuario la activa con un interruptor y, mientras está desactivada, no se busca ni se gasta nada. El flujo manual ("Nueva oferta") no cambia. Con ella activada, el backend consulta cada día a las 8:00 (y con el botón "Buscar ahora") la **API oficial de Jooble** con los puestos (1–3, propuestos a partir del perfil y editables), la ciudad y el radio del usuario. Un **filtro en Java, sin IA**, descarta las ofertas sin ninguna tecnología del perfil, las de nivel senior, lead o arquitecto si el perfil tiene menos de 5 años de experiencia, las remotas si el usuario no las acepta, las de más de 30 días, las repetidas y, si el usuario cambia de ciudad o reduce el radio, las que se encontraron en otra ciudad o con un radio mayor. Las que pasan se muestran en "Ofertas para ti", ordenadas por **coincidencias técnicas** (cuántas habilidades del perfil aparecen en el título y el extracto). Con "Me interesa", el usuario abre el enlace, pega el texto completo y la oferta entra en el flujo de siempre (F2–F5); con "Descartar" desaparece y no vuelve a salir. Ver HU-06. |
 
 **Por qué F6 no usa la IA para estimar el encaje.** Se comprobó con dos llamadas reales a Jooble ("desarrollador java", Sevilla; JP-DOC-03): el extracto (`snippet`) tiene entre 275 y 325 caracteres, viene con HTML y es un trozo cortado de la oferta ("…"), sin la lista de requisitos. Con eso la IA no puede aplicar la fórmula de F3 (no hay obligatorios ni deseables) y el número sería una estimación con apariencia de puntuación. Lo que sí se puede saber del extracto (tecnologías, remoto, nivel y fecha) Java lo detecta de forma determinista, gratis y con tests. La IA se usa solo en "Me interesa", con el texto completo y el cupo de siempre (ver 2.5).
 
@@ -148,9 +148,9 @@ Las cinco funcionalidades del MVP funcionan de extremo a extremo: navegador → 
 | F3 | Análisis de encaje | ✅ Operativa: clasificación de cada requisito por la IA, puntuación calculada en Java, aviso de bloqueante y sugerencias | JP-BE-06, JP-FE-04 |
 | F4 | Carta y CV adaptados con PDF | ✅ Operativa: pestañas "Carta" y "CV adaptado" en el detalle de la oferta para generar con IA, editar (cada guardado es una versión nueva "Editada por mí"), ver el historial y exportar a PDF | JP-BE-07, JP-FE-05 |
 | F5 | Tablero de candidaturas | ✅ Operativa: "Guardar en el tablero" desde el detalle de la oferta y kanban en `/tablero`, con arrastre por ratón y teclado, panel de notas y fechas, y pestañas con "Mover a…" en móvil | JP-BE-08, JP-FE-06 |
-| F6 | Búsqueda automática de ofertas (opcional) | 📝 Especificada (JP-DOC-03), pendiente de implementar | JP-DB-02, JP-BE-09, JP-BE-10, JP-FE-07, JP-QA-02 |
+| F6 | Búsqueda automática de ofertas (opcional) | 🚧 En curso: especificada (JP-DOC-03) y con las tablas y entidades creadas (JP-DB-02); aún sin funcionalidad visible | JP-DB-02, JP-BE-09, JP-BE-10, JP-FE-07, JP-QA-02 |
 
-**No implementado:** los *should-have* S1 y S2, la funcionalidad opcional F6 (solo especificada) y el despliegue público, que es opcional. El detalle está en la [sección 8](#8-deuda-técnica-y-fuera-de-alcance).
+**No implementado:** los *should-have* S1 y S2, la funcionalidad opcional F6 (solo la especificación y el modelo de datos) y el despliegue público, que es opcional. El detalle está en la [sección 8](#8-deuda-técnica-y-fuera-de-alcance).
 
 > **Sobre la IA.** Por defecto la app funciona en modo `LLM_MODE=fake`: `FakeLlmGateway` devuelve respuestas fijas (`backend/src/main/resources/fake-llm/*.json`) para el CV, la oferta, el encaje, la carta y el CV adaptado. Así, todo el flujo es real (se guarda en la BD, Java calcula la puntuación y se ve en el navegador) menos la respuesta del modelo, y **se puede revisar sin API key**. Con `LLM_MODE=real` y una `ANTHROPIC_API_KEY`, `SpringAiLlmGateway` llama a Claude (por defecto `claude-sonnet-5-5`); se probó con la API real (capturas 06 y 07 de la sección 1.3). La validación automática con el modelo real es `LlmLiveIT` (JP-AI-01, ver 2.6).
 
@@ -393,7 +393,7 @@ Después reinicia el backend: `docker compose up -d backend` (recrea el contened
 
 #### Migraciones y datos de prueba (seed)
 
-- Las migraciones están en `backend/src/main/resources/db/migration` (Flyway, `V1`–`V3`) y se aplican automáticamente al arrancar.
+- Las migraciones están en `backend/src/main/resources/db/migration` (Flyway, `V1`–`V4`) y se aplican automáticamente al arrancar.
 - `db/seed/` (usuario `demo@jobpilot.dev`) solo se carga con el perfil `dev`; `db/e2e-seed/` (usuario `e2e@jobpilot.test`), solo con el perfil `e2e`; el perfil `prod` no carga ninguno.
 
 #### Ejecutar los tests
@@ -573,8 +573,8 @@ jobpilot/
 │       │   │   └── shared/          # config, security, ratelimit, validation, web, error (GlobalExceptionHandler)
 │       │   └── resources/
 │       │       ├── application.yml  # + application-dev.yml, application-e2e.yml, application-prod.yml
-│       │       ├── db/migration/    # V1__init_schema.sql, V2__work_mode_not_null.sql, V3__match_analyses_summary_suggestions.sql
-│       │       │                    # (+ V4__job_search.sql, F6: JP-DB-02)
+│       │       ├── db/migration/    # V1__init_schema.sql, V2__work_mode_not_null.sql, V3__match_analyses_summary_suggestions.sql,
+│       │       │                    # V4__job_search.sql (F6)
 │       │       ├── db/seed/         # R__demo_data.sql (solo perfil dev)
 │       │       ├── db/e2e-seed/     # R__e2e_data.sql (solo perfil e2e)
 │       │       ├── prompts/         # _system-base.st, cv-extraction.st, offer-extraction.st, match.st,
@@ -941,9 +941,11 @@ erDiagram
         uuid external_offer_id FK "NOT NULL, UK (user_id, external_offer_id)"
         varchar status "NOT NULL, NUEVA | INTERESA | DESCARTADA | FILTRADA"
         varchar filter_reason "solo en FILTRADA"
-        varchar dedup_key "NOT NULL, título + empresa + ubicación normalizados"
+        char dedup_key "NOT NULL, SHA-256 de título + empresa + ubicación normalizados"
         jsonb matched_skills "NOT NULL, array JSON de habilidades"
         smallint match_count "NOT NULL, CHECK >= 0"
+        varchar search_location "NOT NULL, max 120, ciudad con la que se buscó"
+        smallint search_radius_km "NOT NULL, 0 | 4 | 8 | 16 | 26 | 40 | 80"
         uuid job_offer_id FK,UK "solo en INTERESA o DESCARTADA"
         timestamptz created_at "NOT NULL"
         timestamptz updated_at "NOT NULL"
@@ -956,7 +958,7 @@ erDiagram
     }
 ```
 
-Las cuatro últimas tablas son de la búsqueda automática (F6, opcional) y llegan con `V4__job_search.sql` (JP-DB-02).
+Las cuatro últimas tablas son de la búsqueda automática (F6, opcional) y las crea `V4__job_search.sql` (JP-DB-02).
 
 ### **3.2. Descripción de entidades principales:**
 
@@ -1161,16 +1163,20 @@ Las cuatro tablas siguientes son de F6 (HU-06) y las crea `V4__job_search.sql` (
 |---|---|---|---|
 | id | UUID | PK | |
 | user_id | UUID | FK → users.id, NOT NULL, ON DELETE CASCADE | |
-| external_offer_id | UUID | FK → external_offers.id, NOT NULL; UNIQUE (user_id, external_offer_id) | Una oferta de la fuente se procesa **una sola vez por usuario**: si vuelve a llegar de la fuente, se ignora, haya pasado o no el filtro. La fila guardada sí se vuelve a filtrar si cambian sus preferencias o su perfil (ver HU-06). |
+| external_offer_id | UUID | FK → external_offers.id, NOT NULL; UNIQUE (user_id, external_offer_id) | Una oferta de la fuente se procesa **una sola vez por usuario**: si vuelve a llegar de la fuente, no se crea otra. Si la guardada está en NUEVA o FILTRADA, se actualizan su ciudad y su radio de búsqueda y se vuelve a filtrar; en INTERESA o DESCARTADA no se toca. También se vuelve a filtrar si cambian sus preferencias o su perfil (ver HU-06). |
 | status | VARCHAR(12) | NOT NULL, CHECK IN (NUEVA, INTERESA, DESCARTADA, FILTRADA) | NUEVA: se muestra en "Ofertas para ti". INTERESA: el usuario la ha importado con "Me interesa" (se sigue mostrando, con enlace a su oferta). DESCARTADA: la ha descartado y no vuelve a salir. FILTRADA: no ha pasado el filtro; nunca se muestra. |
-| filter_reason | VARCHAR(20) | CHECK IN (ANTIGUA, REMOTA, NIVEL_SENIOR, SIN_COINCIDENCIAS, DUPLICADA); CHECK ((status = 'FILTRADA') = (filter_reason IS NOT NULL)) | Primer motivo por el que no pasó el filtro, en ese orden (ver HU-06). |
-| dedup_key | VARCHAR(600) | NOT NULL; índice único parcial `(user_id, dedup_key) WHERE status <> 'FILTRADA'` | **Segunda deduplicación:** título + empresa + ubicación normalizados (minúsculas, sin tildes ni signos, espacios simples, unidos con `\|`). En la prueba con Jooble, un mismo título aparecía con dos `id` distintos. Una oferta que pasa el filtro pero cuya clave ya tiene el usuario (en NUEVA, INTERESA o DESCARTADA) se guarda como FILTRADA con motivo DUPLICADA: así una oferta descartada tampoco vuelve con otro `id`. |
+| filter_reason | VARCHAR(20) | CHECK IN (ANTIGUA, REMOTA, OTRA_UBICACION, NIVEL_SENIOR, SIN_COINCIDENCIAS, DUPLICADA); CHECK ((status = 'FILTRADA') = (filter_reason IS NOT NULL)) | Primer motivo por el que no pasó el filtro, en ese orden (ver HU-06). |
+| dedup_key | CHAR(64) | NOT NULL, CHECK (dedup_key ~ '^[0-9a-f]{64}$'); índice único parcial `(user_id, dedup_key) WHERE status <> 'FILTRADA'` | **Segunda deduplicación:** SHA-256 en hexadecimal de `título\|empresa\|ubicación` normalizados (ver [abajo](#normalización-de-dedup_key)), calculado en Java (`DedupKey`). Al ser un hash, mide siempre lo mismo, por largos que sean los textos. En la prueba con Jooble, un mismo título aparecía con dos `id` distintos. Una oferta que pasa el filtro pero cuya clave ya tiene el usuario (en NUEVA, INTERESA o DESCARTADA) se guarda como FILTRADA con motivo DUPLICADA: así una oferta descartada tampoco vuelve con otro `id`. |
 | matched_skills | JSONB | NOT NULL DEFAULT '[]', CHECK (jsonb_typeof(matched_skills) = 'array') | Habilidades del perfil que aparecen en el título o el extracto, con el nombre tal como está en el perfil, p. ej. `["Java", "Spring Boot"]`. Se calculan al recibir la oferta y se recalculan, junto con `match_count`, al volver a filtrar (solo en NUEVA y FILTRADA). |
 | match_count | SMALLINT | NOT NULL, CHECK ≥ 0 | Número de elementos de `matched_skills`; es el criterio de orden de "Ofertas para ti". |
+| search_location | VARCHAR(120) | NOT NULL | Ciudad con la que se buscó (`city` de las preferencias en ese momento). Si la oferta vuelve a llegar buscando en otra ciudad, pasa a ser la nueva (solo en NUEVA y FILTRADA). |
+| search_radius_km | SMALLINT | NOT NULL, CHECK IN (0, 4, 8, 16, 26, 40, 80) | Radio con el que se buscó. Si la oferta vuelve a llegar (solo en NUEVA y FILTRADA): con la misma ciudad, se guarda el **menor** de los dos radios; con otra ciudad, el nuevo. Con `search_location`, permite ocultar la sugerencia (OTRA_UBICACION) y volver a mostrarla sin ninguna petición (ver HU-06). |
 | job_offer_id | UUID | UNIQUE; FK compuesta (job_offer_id, user_id) → job_offers (id, user_id), ON DELETE SET NULL (job_offer_id); CHECK (job_offer_id IS NULL OR status IN ('INTERESA', 'DESCARTADA')) | Oferta creada con "Me interesa". La FK compuesta garantiza que es del mismo usuario y el `UNIQUE`, que una oferta viene de una sola sugerencia. Se conserva si después se descarta la sugerencia. Hoy las ofertas no se borran una a una; si se borraran, la sugerencia se queda en INTERESA sin oferta. |
 | created_at / updated_at | TIMESTAMPTZ | NOT NULL | |
 
-Transiciones de `status` (las aplica `JobSearchService` en Java, no la BD): NUEVA → INTERESA ("Me interesa"), NUEVA o INTERESA → DESCARTADA ("Descartar"; la oferta importada, si la hay, no se toca). Al volver a filtrar por un cambio de preferencias o de perfil: NUEVA → FILTRADA y FILTRADA → NUEVA. DESCARTADA es final, e INTERESA solo puede pasar a DESCARTADA. Los cambios usan un `UPDATE … WHERE status = :esperado`, para que dos peticiones simultáneas no importen la misma oferta dos veces.
+<a id="normalización-de-dedup_key"></a>**Normalización de `dedup_key`** (`DedupKey.of(title, company, location)`): a cada texto se le quitan las tildes y los demás diacríticos (descomposición Unicode NFD, así que "ñ" equivale a "n"), se pasa a minúsculas, cada grupo de espacios (incluidos tabuladores y espacios de no separación) se reduce a uno y se recortan los extremos. Una empresa o una ubicación nula equivale a un texto vacío. Los signos **se conservan**, para no confundir "Desarrollador C#" con "Desarrollador C++". Los tres textos se unen con `|` y se calcula el SHA-256 de sus bytes en UTF-8, en hexadecimal y minúsculas.
+
+Transiciones de `status` (las aplica `JobSearchService` en Java, no la BD): NUEVA → INTERESA ("Me interesa"), NUEVA o INTERESA → DESCARTADA ("Descartar"; la oferta importada, si la hay, no se toca). Al volver a filtrar, por un cambio de preferencias o de perfil o porque la oferta vuelve a llegar: NUEVA → FILTRADA y FILTRADA → NUEVA. DESCARTADA es final, e INTERESA solo puede pasar a DESCARTADA. Los cambios usan un `UPDATE … WHERE status = :esperado`, para que dos peticiones simultáneas no importen la misma oferta dos veces.
 
 #### `job_source_daily_usage` — Cupo diario de peticiones a la fuente
 
@@ -2161,7 +2167,10 @@ Escenario: Filtro de ofertas
 Escenario: Ofertas ya vistas
   Dado que una oferta ya ha llegado en una búsqueda anterior, haya pasado o no el filtro
   Cuando vuelve a llegar
-  Entonces se ignora
+  Entonces no se crea otra sugerencia
+  Y si la que tengo está visible (NUEVA) u oculta por el filtro (FILTRADA), se actualizan la ciudad y el radio
+       con los que se encontró y se vuelve a filtrar
+  Y si ya la importé con "Me interesa" o la descarté, no cambia nada
 
 Escenario: Cambio de preferencias o de perfil
   Dado que tengo ofertas guardadas, unas visibles (NUEVA) y otras ocultas por el filtro (FILTRADA)
@@ -2171,6 +2180,13 @@ Escenario: Cambio de preferencias o de perfil
   Y las visibles que ya no lo pasan se ocultan, con su motivo
   Y se actualizan las coincidencias técnicas y el orden de la lista
   Y las que ya importé con "Me interesa" o descarté no cambian
+
+Escenario: Cambio de ciudad o de radio
+  Dado que tengo ofertas visibles que se encontraron buscando en "Sevilla" con 26 km
+  Cuando cambio de ciudad o reduzco el radio en mis preferencias
+  Entonces esas ofertas se ocultan, salvo las remotas si acepto remoto
+  Y si vuelvo a "Sevilla" con 26 km o más, reaparecen las que siguen pasando el filtro, sin hacer ninguna petición a la fuente
+  Pero si solo amplío el radio, no se oculta ninguna
 
 Escenario: Ofertas para ti
   Cuando abro "Ofertas para ti"
@@ -2193,11 +2209,14 @@ Escenario: Descartar
 
 1. **ANTIGUA:** `posted_on` es anterior a hoy menos 30 días. Si la fuente no da fecha, no se filtra por este motivo.
 2. **REMOTA:** solo si el usuario no acepta remoto. Se detecta con las palabras "remoto/a", "remotos/as", "teletrabajo" o "remote" en el título, la ubicación o el extracto, como palabra completa y sin distinguir mayúsculas ni tildes. "Híbrido" no cuenta como remoto, pero "Hybrid/Remote" sí, porque contiene "Remote".
-3. **NIVEL_SENIOR:** solo si el perfil tiene menos de 5 años de experiencia (o no indica los años). Palabras "senior", "sr", "lead", "líder", "arquitecto/a" o "architect" **en el título**; en el extracto no, porque aparecen al describir el equipo o las tareas.
-4. **SIN_COINCIDENCIAS:** ninguna habilidad del perfil aparece en el título ni en el extracto. Se busca cada habilidad como palabra completa, sin distinguir mayúsculas ni tildes (con los signos propios de la tecnología: "C#", ".NET", "Node.js").
-5. **DUPLICADA:** el usuario ya tiene una sugerencia en NUEVA, INTERESA o DESCARTADA con el mismo título, empresa y ubicación normalizados.
+3. **OTRA_UBICACION:** la oferta se encontró en una ciudad (`search_location`) distinta de la actual, o en la misma ciudad con un radio (`search_radius_km`) **mayor** que el actual. Ampliar el radio nunca oculta nada: lo encontrado a 26 km también está dentro de 40. No se aplica a las remotas: si llegan a esta regla es porque el usuario acepta remoto. En una oferta recién recibida nunca se cumple, porque se acaba de buscar con los valores actuales.
+4. **NIVEL_SENIOR:** solo si el perfil tiene menos de 5 años de experiencia (o no indica los años). Palabras "senior", "sr", "lead", "líder", "arquitecto/a" o "architect" **en el título**; en el extracto no, porque aparecen al describir el equipo o las tareas.
+5. **SIN_COINCIDENCIAS:** ninguna habilidad del perfil aparece en el título ni en el extracto. Se busca cada habilidad como palabra completa, sin distinguir mayúsculas ni tildes (con los signos propios de la tecnología: "C#", ".NET", "Node.js").
+6. **DUPLICADA:** el usuario ya tiene una sugerencia en NUEVA, INTERESA o DESCARTADA con el mismo título, empresa y ubicación normalizados.
 
-**Volver a filtrar.** Al guardar las preferencias o el perfil se aplican estas mismas reglas a las sugerencias del usuario en NUEVA y FILTRADA, con los datos ya guardados en `external_offers`: no se llama a la fuente ni a la IA, no se gasta cupo y no cambia la fecha de la última búsqueda. La antigüedad se mide con la fecha de ese momento. DUPLICADA se comprueba al final, cuando ya se sabe qué ofertas pasan las demás reglas: si varias comparten título, empresa y ubicación, queda visible la que se guardó primero, salvo que el usuario ya tenga una en INTERESA o DESCARTADA. Los puestos, la ciudad y el radio no son reglas del filtro: solo se usan al pedir ofertas a la fuente, así que cambiarlos afecta a la siguiente búsqueda y no oculta las ofertas ya guardadas.
+**Si una oferta vuelve a llegar.** Solo cambia si su sugerencia está en NUEVA o FILTRADA: con la misma ciudad, `search_radius_km` pasa a ser el menor entre el guardado y el de la búsqueda; con otra ciudad, se guardan la ciudad y el radio nuevos. Después se le vuelven a aplicar las reglas. INTERESA y DESCARTADA no se tocan nunca. Solo se recuerda una ciudad por sugerencia: si una oferta encontrada en Sevilla vuelve a llegar buscando en Cádiz, al volver a Sevilla queda oculta hasta que la fuente la devuelva otra vez.
+
+**Volver a filtrar.** Al guardar las preferencias o el perfil se aplican estas mismas reglas a las sugerencias del usuario en NUEVA y FILTRADA, con los datos ya guardados en `external_offers`: no se llama a la fuente ni a la IA, no se gasta cupo y no cambia la fecha de la última búsqueda. La antigüedad se mide con la fecha de ese momento. DUPLICADA se comprueba al final, cuando ya se sabe qué ofertas pasan las demás reglas: si varias comparten título, empresa y ubicación, queda visible la que se guardó primero, salvo que el usuario ya tenga una en INTERESA o DESCARTADA. Los puestos no son una regla del filtro: solo se usan al pedir ofertas a la fuente, así que cambiarlos afecta a la siguiente búsqueda y no oculta las ofertas ya guardadas.
 
 **Notas:** la búsqueda automática nunca llama a la IA (ver el motivo en 1.2); "Me interesa" sí, con el cupo de 30/h de siempre. El backend nunca descarga el enlace de la oferta. Los resultados de la prueba con la API real están en JP-DOC-03 (sección 6).
 
@@ -2235,8 +2254,8 @@ Los 18 tickets del MVP están hechos y fusionados en `main`; JP-OPS-02 es poster
 
 | ID | Tipo | Título | HU | SP | Estado |
 |---|---|---|---|---|---|
-| JP-DOC-03 | Documentación | Especificación de la búsqueda automática de ofertas | HU-06 | 1 | 📝 En revisión |
-| JP-DB-02 | Base de datos | `V4__job_search.sql` y entidades de la búsqueda | HU-06 | 2 | ⏳ Pendiente |
+| JP-DOC-03 | Documentación | Especificación de la búsqueda automática de ofertas | HU-06 | 1 | ✅ Hecho ([PR #9](https://github.com/AndresAvella16/jobpilot/pull/9)) |
+| JP-DB-02 | Base de datos | `V4__job_search.sql` y entidades de la búsqueda | HU-06 | 2 | 📝 En revisión |
 | JP-BE-09 | Backend | Puerto `JobSource`, adaptador de Jooble, `FakeJobSource` y cupo diario | HU-06 | 3 | ⏳ Pendiente |
 | JP-BE-10 | Backend | Preferencias, filtro, búsqueda diaria y API de sugerencias | HU-06 | 5 | ⏳ Pendiente |
 | JP-FE-07 | Frontend | Página "Ofertas para ti" y preferencias de búsqueda | HU-06 | 5 | ⏳ Pendiente |
@@ -2393,7 +2412,7 @@ Crear la página `/tablero`, con las candidaturas del usuario en 5 columnas y la
 
 #### JP-DOC-03 — Especificación de la búsqueda automática de ofertas
 
-**Tipo:** Documentación · **Estimación:** 1 SP · **Historia:** HU-06 · **Estado:** 📝 En revisión
+**Tipo:** Documentación · **Estimación:** 1 SP · **Historia:** HU-06 · **Estado:** ✅ Hecho ([PR #9](https://github.com/AndresAvella16/jobpilot/pull/9))
 
 **Alcance:** documentar F6 (1.2, 2.x, 3, 4, HU-06, tickets y 8), las variables vacías en `.env.example` y las reglas de `CLAUDE.md`. Sin código de producción.
 
@@ -2414,22 +2433,25 @@ Crear la página `/tablero`, con las candidaturas del usuario en 5 columnas y la
 
 #### JP-DB-02 — `V4__job_search.sql` y entidades de la búsqueda
 
-**Tipo:** Base de datos · **Estimación:** 2 SP · **Dependencias:** JP-DOC-03
+**Tipo:** Base de datos · **Estimación:** 2 SP · **Dependencias:** JP-DOC-03 · **Estado:** 📝 En revisión
 
 **Alcance**
 
 1. `V4__job_search.sql` con `job_search_preferences`, `external_offers`, `offer_suggestions` y `job_source_daily_usage`, con las restricciones e índices de 3.2.
 2. Entidades JPA en `jobsearch/domain/` y repositorios en `jobsearch/repository/`, con `ddl-auto=validate` en verde.
-3. `R__demo_data.sql`: el usuario demo, con la búsqueda **desactivada** (sin fila de preferencias).
+3. `DedupKey` (Java puro): SHA-256 de título, empresa y ubicación normalizados (ver 3.2).
+4. Ciudad y radio de la búsqueda en cada sugerencia (`search_location`, `search_radius_km`) y motivo OTRA_UBICACION; la regla la aplica JP-BE-10.
+5. El usuario demo queda con la búsqueda **desactivada**: sin fila de preferencias, así que `R__demo_data.sql` no cambia.
 
 **Criterios de aceptación**
 
-- [ ] La migración se aplica sobre una BD con V1–V3 y datos, sin cambiar ninguna tabla existente.
-- [ ] Falla por restricción: activar sin puestos o sin ciudad, 4 puestos, un radio de 10 km, una FILTRADA sin motivo, un motivo en una NUEVA y una `job_offer_id` de otro usuario.
-- [ ] El índice parcial impide dos sugerencias visibles con la misma `dedup_key`, pero admite varias FILTRADA.
-- [ ] Borrar un usuario borra sus preferencias y sugerencias, y deja `external_offers`.
+- [x] La migración se aplica sobre una BD con V1–V3 y datos, sin cambiar ninguna tabla existente.
+- [x] Falla por restricción: activar sin puestos o sin ciudad, 4 puestos, un radio de 10 km (en las preferencias y en una sugerencia), una FILTRADA sin motivo, un motivo en una NUEVA y una `job_offer_id` de otro usuario.
+- [x] El índice parcial impide dos sugerencias visibles con la misma `dedup_key`, pero admite varias FILTRADA.
+- [x] Borrar un usuario borra sus preferencias y sugerencias, y deja `external_offers`.
+- [x] Dos ofertas cuyo título, empresa y ubicación solo difieren en mayúsculas, tildes o espacios tienen la misma `dedup_key`.
 
-**Tests:** casos nuevos en `SchemaMigrationIT`, `ConstraintsIT` y `CascadeDeleteIT`.
+**Tests:** `DedupKeyTest` (unitario) y casos nuevos en `SchemaMigrationIT`, `ConstraintsIT`, `CascadeDeleteIT`, `EntityMappingIT` y `SeedDataIT`.
 
 #### JP-BE-09 — Puerto `JobSource`, adaptador de Jooble, `FakeJobSource` y cupo diario
 
@@ -2439,7 +2461,7 @@ Crear la página `/tablero`, con las candidaturas del usuario en 5 columnas y la
 
 1. `JobSource` (interfaz): `search(JobQuery)` → `List<ExternalJob>`, con `JobQuery(keyword, city, radiusKm)`. Los DTO de Jooble no salen de su adaptador.
 2. `JoobleJobSource` (`JOB_SOURCE_MODE=jooble`) con `RestClient`: `POST {base-url}{key}` con `keywords`, `location` y `radius`, tiempo máximo de 10 s y 1 página. Limpia el HTML, recorta los textos y convierte `updated` en fecha. Antes de implementarlo, confirmar en la documentación de Jooble los valores de `radius`.
-3. `FakeJobSource` (cualquier otro valor de `JOB_SOURCE_MODE`, también vacío): ofertas de ejemplo de Sevilla con empresas ficticias desde `fake-job-source/sevilla.json`, con fechas relativas a hoy y al menos un caso de cada motivo de filtrado.
+3. `FakeJobSource` (cualquier otro valor de `JOB_SOURCE_MODE`, también vacío): ofertas de ejemplo de Sevilla con empresas ficticias desde `fake-job-source/sevilla.json`, con fechas relativas a hoy y al menos un caso de cada motivo de filtrado (salvo OTRA_UBICACION, que solo aparece al cambiar las preferencias).
 4. `RemoteDetector` (Java puro), que se calcula al recibir la oferta.
 5. Cupo diario: reserva atómica en `job_source_daily_usage` antes de cada petición (ver 3.2).
 6. Configuración `jobpilot.job-search.*` (ver abajo) y variables `JOB_SOURCE_MODE` y `JOOBLE_API_KEY` en `docker-compose.yml`.
@@ -2479,8 +2501,8 @@ jobpilot:
 **Alcance**
 
 1. Los 6 endpoints `/job-search/**` de la sección 4, con sus errores.
-2. Lógica en Java puro (`jobsearch/domain/`): `KeywordSuggester` (titular y puestos del perfil), `SkillMatcher`, `SeniorityDetector`, `DedupKey` y `OfferFilter`, con las reglas de la HU-06.
-3. `JobSearchService`: para cada puesto, reserva cupo, llama a la fuente **fuera de transacciones** y guarda cada respuesta en una transacción corta (`ON CONFLICT DO NOTHING` en las dos deduplicaciones).
+2. Lógica en Java puro (`jobsearch/domain/`): `KeywordSuggester` (titular y puestos del perfil), `SkillMatcher`, `SeniorityDetector` y `OfferFilter`, con las 6 reglas de la HU-06 (`DedupKey` ya existe desde JP-DB-02).
+3. `JobSearchService`: para cada puesto, reserva cupo, llama a la fuente **fuera de transacciones** y guarda cada respuesta en una transacción corta (`ON CONFLICT DO NOTHING` en las dos deduplicaciones), con la ciudad y el radio de la búsqueda en cada sugerencia. Si la oferta ya tenía una sugerencia en NUEVA o FILTRADA, actualiza su ciudad y su radio (misma ciudad → el menor de los dos radios; otra ciudad → los nuevos) y la vuelve a filtrar; INTERESA y DESCARTADA no se tocan.
 4. `JobSearchScheduler`: `@Scheduled` a las 8:00 y recuperación al arrancar (`ApplicationReadyEvent`), con el mismo método: usuarios activados sin búsqueda completa hoy, primero los que llevan más tiempo sin ella. Un fallo con un usuario no detiene a los demás.
 5. "Me interesa": crea la oferta con el servicio de `offer` y enlaza la sugerencia en la misma transacción corta, antes de llamar a la IA. "Descartar": `PATCH` a DESCARTADA.
 6. Límite de "Buscar ahora" con Bucket4j (2 por usuario cada 24 h).
@@ -2491,6 +2513,8 @@ jobpilot:
 - [ ] Los escenarios de backend de la HU-06. Un usuario desactivado no gasta ninguna petición.
 - [ ] Una segunda búsqueda con la misma respuesta no crea sugerencias.
 - [ ] Al aceptar remoto, las FILTRADA por REMOTA que cumplen el resto pasan a NUEVA; al dejar de aceptarlo, las NUEVA remotas pasan a FILTRADA (REMOTA).
+- [ ] Al cambiar de ciudad o reducir el radio, las NUEVA encontradas en otra ciudad o con un radio mayor pasan a FILTRADA (OTRA_UBICACION), salvo las remotas si el usuario acepta remoto; al volver a los valores anteriores, reaparecen las que cumplen el resto, sin ninguna petición. Ampliar el radio no oculta ninguna.
+- [ ] Una oferta en NUEVA o FILTRADA que vuelve a llegar no crea otra sugerencia: con la misma ciudad se queda con el menor de los dos radios, con otra ciudad toma la ciudad y el radio nuevos, y se vuelve a filtrar. En INTERESA o DESCARTADA no cambia nada.
 - [ ] Al cambiar las habilidades o los años de experiencia del perfil, se recalculan el estado, el motivo, `matched_skills` y `match_count` de las NUEVA y FILTRADA.
 - [ ] Volver a filtrar no llama a `JobSource`, no cambia `job_source_daily_usage` ni `last_search_at`, no toca INTERESA ni DESCARTADA ni las sugerencias de otros usuarios, y nunca deja visibles dos ofertas con la misma `dedup_key`.
 - [ ] La misma oferta con otro `id` queda como FILTRADA (DUPLICADA), también si la primera estaba DESCARTADA.
@@ -2498,7 +2522,7 @@ jobpilot:
 - [ ] Una sugerencia de otro usuario, o FILTRADA, da 404 en todos los endpoints.
 - [ ] Si la IA falla en "Me interesa", la oferta queda FALLIDA y la sugerencia en INTERESA, con su enlace.
 
-**Tests:** `OfferFilterTest`, `SkillMatcherTest`, `SeniorityDetectorTest`, `DedupKeyTest` y `KeywordSuggesterTest` (unitarios); `JobSearchControllerIT`, `JobSearchServiceIT`, `SuggestionRefilterIT` y `JobSearchSchedulerIT` (Testcontainers, `FakeJobSource` o un mock de `JobSource`, `Clock` fijo).
+**Tests:** `OfferFilterTest`, `SkillMatcherTest`, `SeniorityDetectorTest` y `KeywordSuggesterTest` (unitarios); `JobSearchControllerIT`, `JobSearchServiceIT`, `SuggestionRefilterIT` y `JobSearchSchedulerIT` (Testcontainers, `FakeJobSource` o un mock de `JobSource`, `Clock` fijo).
 
 #### JP-FE-07 — Página "Ofertas para ti" y preferencias de búsqueda
 
@@ -2600,7 +2624,7 @@ Cada ticket se desarrolla en su propia rama y se fusiona en `main` con una PR **
 
 - **Should-have S1 (preparación de entrevista) y S2 (recordatorios por email):** no se han implementado. Eran deseables, fuera del alcance obligatorio (ver 1.2).
 - **Despliegue público:** es opcional en el máster y no se ha hecho. La evidencia de funcionamiento es el vídeo (ver 0.4) y el repositorio con credenciales de prueba y pasos de verificación (ver 1.4). El diseño previsto está en 2.4.
-- **Búsqueda automática de ofertas (F6, HU-06):** es opcional y posterior al MVP. Está especificada (JP-DOC-03), pero no implementada; sus tickets están en la sección 6.
+- **Búsqueda automática de ofertas (F6, HU-06):** es opcional y posterior al MVP. Está especificada (JP-DOC-03) y tiene el modelo de datos (JP-DB-02), pero el resto no está implementado; sus tickets están en la sección 6.
 - **Decisiones explícitas de producto:** ni scraping de portales de empleo ni envío automático de candidaturas (ver 1.2). Usar la API oficial de Jooble (F6) **no es scraping**: es un servicio pensado para eso, con clave propia y límite de peticiones; el backend no descarga páginas de ningún portal y el texto completo de la oferta lo sigue pegando el usuario.
 
 ### 8.2. Deuda técnica conocida
@@ -2608,7 +2632,7 @@ Cada ticket se desarrolla en su propia rama y se fusiona en `main` con una PR **
 De la especificación de F6 (JP-DOC-03), que habrá que asumir cuando se implemente:
 
 - **Cobertura y calidad de la fuente.** Jooble es un agregador: no tiene todas las ofertas, su extracto ronda los 300 caracteres y la empresa suele ser un revendedor ("Jobleads"). Por eso el filtro puede descartar ofertas buenas cuyo extracto no menciona ninguna tecnología del perfil, y la segunda deduplicación no reconoce una oferta repetida si cambia el título.
-- **Cambiar de ciudad o de puestos no oculta las ofertas ya guardadas.** Al cambiar las preferencias o el perfil se vuelven a filtrar las ofertas guardadas, pero la ciudad, el radio y los puestos no son reglas del filtro: las ofertas de la búsqueda anterior siguen en la lista hasta que el usuario las descarta o un nuevo filtrado las oculta por antiguas.
+- **Cambiar de puestos no oculta las ofertas ya guardadas.** Al cambiar las preferencias o el perfil se vuelven a filtrar las ofertas guardadas, pero los puestos no son una regla del filtro: las ofertas de la búsqueda anterior siguen en la lista hasta que el usuario las descarta o un nuevo filtrado las oculta por antiguas.
 - **Una sola instancia.** `@Scheduled` se ejecutaría en cada instancia del backend. El cupo diario y las deduplicaciones están en la BD y lo aguantan, pero se repetirían búsquedas. El límite de "Buscar ahora" está en memoria, como los demás.
 - **Pocos usuarios.** Con 20 peticiones al día y hasta 3 puestos por usuario, la búsqueda diaria da para unos 6 usuarios; los demás esperan al día siguiente.
 - **`external_offers` no se limpia.** El catálogo crece sin límite; bastaría con borrar las ofertas antiguas sin sugerencias visibles.

@@ -165,6 +165,12 @@ class SeedDataIT {
                 .orElseThrow();
     }
 
+    /** JP-DB-02: la búsqueda automática está desactivada por defecto, también para el usuario demo. */
+    @Test
+    void elUsuarioDemoTieneLaBusquedaAutomaticaDesactivada() {
+        assertThat(count("SELECT count(*) FROM job_search_preferences WHERE user_id = ?", demoUserId)).isZero();
+    }
+
     /** JP-QA-01: el seed de E2E (db/e2e-seed) no se carga en dev. */
     @Test
     void noCargaElSeedDeE2e() {

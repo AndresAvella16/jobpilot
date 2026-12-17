@@ -8,6 +8,16 @@ import com.jobpilot.analysis.domain.RequirementMatch;
 import com.jobpilot.auth.domain.User;
 import com.jobpilot.document.domain.DocumentType;
 import com.jobpilot.document.domain.GeneratedDocument;
+import com.jobpilot.jobsearch.domain.DedupKey;
+import com.jobpilot.jobsearch.domain.ExternalOffer;
+import com.jobpilot.jobsearch.domain.FilterReason;
+import com.jobpilot.jobsearch.domain.JobSearchPreferences;
+import com.jobpilot.jobsearch.domain.JobSourceDailyUsage;
+import com.jobpilot.jobsearch.domain.JobSourceDailyUsageId;
+import com.jobpilot.jobsearch.domain.JobSourceType;
+import com.jobpilot.jobsearch.domain.OfferSuggestion;
+import com.jobpilot.jobsearch.domain.SuggestionStatus;
+import com.jobpilot.jobsearch.repository.OfferSuggestionRepository;
 import com.jobpilot.offer.domain.ExtractionStatus;
 import com.jobpilot.offer.domain.JobOffer;
 import com.jobpilot.offer.domain.OfferRequirement;
@@ -30,6 +40,7 @@ import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -54,6 +65,9 @@ class EntityMappingIT {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private OfferSuggestionRepository suggestions;
 
     private <T> T reload(T entity, Class<T> type, Object id) {
         em.persist(entity);
@@ -92,7 +106,8 @@ class EntityMappingIT {
         assertThat(tables).containsExactlyInAnyOrder(
                 "users", "profiles", "profile_skills", "experiences", "job_offers", "offer_requirements",
                 "match_analyses", "requirement_matches", "generated_documents", "applications",
-                "application_status_history");
+                "application_status_history", "job_search_preferences", "external_offers", "offer_suggestions",
+                "job_source_daily_usage");
     }
 
     @Test
@@ -275,5 +290,101 @@ class EntityMappingIT {
 
         assertThat(found.getFromStatus()).isNull();
         assertThat(found.getToStatus()).isEqualTo(ApplicationStatus.GUARDADA);
+    }
+
+    @Test
+    void preferenciasDeBusqueda() {
+        User user = persistedUser();
+        JobSearchPreferences preferences = new JobSearchPreferences(user.getId(), true,
+                List.of("Desarrollador Java", "Full Stack"), "Sevilla", (short) 40, true, NOW);
+
+        JobSearchPreferences found = reload(preferences, JobSearchPreferences.class, user.getId());
+
+        assertThat(found.getUserId()).isEqualTo(user.getId());
+        assertThat(found.isEnabled()).isTrue();
+        assertThat(found.getKeywords()).containsExactly("Desarrollador Java", "Full Stack");
+        assertThat(found.getCity()).isEqualTo("Sevilla");
+        assertThat(found.getRadiusKm()).isEqualTo((short) 40);
+        assertThat(found.isAcceptsRemote()).isTrue();
+        assertThat(found.getLastSearchAt()).isNull();
+        assertThat(found.getCreatedAt()).isEqualTo(NOW);
+        assertThat(found.getUpdatedAt()).isEqualTo(NOW);
+    }
+
+    private static ExternalOffer externalOffer() {
+        return new ExternalOffer(JobSourceType.JOOBLE, "-8123456789012345678", "Desarrollador Java", "Empresa",
+                "Sevilla", "Buscamos Java y Spring Boot", "30000 €/año", "portal.example",
+                "https://example.com/oferta", LocalDate.of(2026, 11, 1), true, NOW);
+    }
+
+    @Test
+    void ofertaExterna() {
+        ExternalOffer offer = externalOffer();
+
+        ExternalOffer found = reload(offer, ExternalOffer.class, offer.getId());
+
+        assertThat(found.getSource()).isEqualTo(JobSourceType.JOOBLE);
+        assertThat(found.getExternalId()).isEqualTo("-8123456789012345678");
+        assertThat(found.getTitle()).isEqualTo("Desarrollador Java");
+        assertThat(found.getCompany()).isEqualTo("Empresa");
+        assertThat(found.getLocation()).isEqualTo("Sevilla");
+        assertThat(found.getSnippet()).isEqualTo("Buscamos Java y Spring Boot");
+        assertThat(found.getSalaryText()).isEqualTo("30000 €/año");
+        assertThat(found.getPublisher()).isEqualTo("portal.example");
+        assertThat(found.getLink()).isEqualTo("https://example.com/oferta");
+        assertThat(found.getPostedOn()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(found.isRemoteDetected()).isTrue();
+        assertThat(found.getFirstSeenAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void sugerenciaFiltradaConLaCiudadYElRadioDeSuBusqueda() {
+        User user = persistedUser();
+        ExternalOffer offer = externalOffer();
+        em.persist(offer);
+        String dedupKey = DedupKey.of(offer.getTitle(), offer.getCompany(), offer.getLocation());
+        OfferSuggestion suggestion = new OfferSuggestion(user.getId(), offer.getId(), SuggestionStatus.FILTRADA,
+                FilterReason.OTRA_UBICACION, dedupKey, List.of("Java", "Spring Boot"), "Sevilla", (short) 16, NOW);
+
+        OfferSuggestion found = reload(suggestion, OfferSuggestion.class, suggestion.getId());
+
+        assertThat(found.getUserId()).isEqualTo(user.getId());
+        assertThat(found.getExternalOfferId()).isEqualTo(offer.getId());
+        assertThat(found.getStatus()).isEqualTo(SuggestionStatus.FILTRADA);
+        assertThat(found.getFilterReason()).isEqualTo(FilterReason.OTRA_UBICACION);
+        assertThat(found.getDedupKey()).isEqualTo(dedupKey);
+        assertThat(found.getMatchedSkills()).containsExactly("Java", "Spring Boot");
+        assertThat(found.getMatchCount()).isEqualTo((short) 2);
+        assertThat(found.getSearchLocation()).isEqualTo("Sevilla");
+        assertThat(found.getSearchRadiusKm()).isEqualTo((short) 16);
+        assertThat(found.getJobOfferId()).isNull();
+        assertThat(found.getCreatedAt()).isEqualTo(NOW);
+        assertThat(found.getUpdatedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void sugerenciaImportadaSoloLaVeSuPropietario() {
+        User user = persistedUser();
+        JobOffer imported = persistedOffer(user);
+        em.flush();
+        UUID id = new TestRows(jdbc)
+                .suggestion(user.getId(), "INTERESA", null, TestRows.DEDUP_KEY, imported.getId());
+
+        assertThat(suggestions.findByIdAndUserId(id, user.getId())).hasValueSatisfying(found -> {
+            assertThat(found.getStatus()).isEqualTo(SuggestionStatus.INTERESA);
+            assertThat(found.getFilterReason()).isNull();
+            assertThat(found.getJobOfferId()).isEqualTo(imported.getId());
+        });
+        assertThat(suggestions.findByIdAndUserId(id, UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    void cupoDiarioConClaveDeFuenteYDia() {
+        JobSourceDailyUsageId id = new JobSourceDailyUsageId(JobSourceType.FAKE, LocalDate.of(2026, 12, 17));
+
+        JobSourceDailyUsage found = reload(new JobSourceDailyUsage(id, (short) 3), JobSourceDailyUsage.class, id);
+
+        assertThat(found.getId()).isEqualTo(id);
+        assertThat(found.getRequestsCount()).isEqualTo((short) 3);
     }
 }
