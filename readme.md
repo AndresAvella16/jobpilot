@@ -123,9 +123,17 @@ Si algún requisito obligatorio es `NO_CUMPLE`, el análisis muestra además el 
 | S1 | Preparación de entrevista | Genera preguntas probables para la entrevista a partir de la oferta y de los *gaps* detectados, con pistas de respuesta basadas en el perfil. |
 | S2 | Recordatorios por email | Un job programado (`@Scheduled`) envía un resumen diario con las candidaturas cuyo seguimiento vence ese día. |
 
+#### Opcional (posterior al MVP)
+
+| # | Funcionalidad | Descripción |
+|---|---|---|
+| F6 | **Búsqueda automática de ofertas** | **Desactivada por defecto**: cada usuario la activa con un interruptor y, mientras está desactivada, no se busca ni se gasta nada. El flujo manual ("Nueva oferta") no cambia. Con ella activada, el backend consulta cada día a las 8:00 (y con el botón "Buscar ahora") la **API oficial de Jooble** con los puestos (1–3, propuestos a partir del perfil y editables), la ciudad y el radio del usuario. Un **filtro en Java, sin IA**, descarta las ofertas sin ninguna tecnología del perfil, las de nivel senior, lead o arquitecto si el perfil tiene menos de 5 años de experiencia, las remotas si el usuario no las acepta, las de más de 30 días y las repetidas. Las que pasan se muestran en "Ofertas para ti", ordenadas por **coincidencias técnicas** (cuántas habilidades del perfil aparecen en el título y el extracto). Con "Me interesa", el usuario abre el enlace, pega el texto completo y la oferta entra en el flujo de siempre (F2–F5); con "Descartar" desaparece y no vuelve a salir. Ver HU-06. |
+
+**Por qué F6 no usa la IA para estimar el encaje.** Se comprobó con dos llamadas reales a Jooble ("desarrollador java", Sevilla; JP-DOC-03): el extracto (`snippet`) tiene entre 275 y 325 caracteres, viene con HTML y es un trozo cortado de la oferta ("…"), sin la lista de requisitos. Con eso la IA no puede aplicar la fórmula de F3 (no hay obligatorios ni deseables) y el número sería una estimación con apariencia de puntuación. Lo que sí se puede saber del extracto (tecnologías, remoto, nivel y fecha) Java lo detecta de forma determinista, gratis y con tests. La IA se usa solo en "Me interesa", con el texto completo y el cupo de siempre (ver 2.5).
+
 #### Fuera de alcance (decisiones explícitas)
 
-- **Scraping de portales de empleo** (LinkedIn, InfoJobs…): sus condiciones de uso lo prohíben y el scraping es frágil. La URL de la oferta solo se guarda como referencia y el contenido se pega a mano.
+- **Scraping de portales de empleo** (LinkedIn, InfoJobs…): sus condiciones de uso lo prohíben y el scraping es frágil. La URL de la oferta solo se guarda como referencia y el contenido se pega a mano. **Consumir la API oficial de un agregador no es scraping** (F6): Jooble ofrece la API para este uso, se accede con una clave propia y dentro de sus límites (100 peticiones al día; JobPilot se limita a 20), y el backend no descarga ni analiza el HTML de ningún portal. Solo guarda los campos que devuelve la API; el enlace lo abre el usuario en su navegador y el texto completo lo pega él.
 - **Envío automático de candidaturas**: el usuario sigue enviando su candidatura en el portal correspondiente; JobPilot prepara y registra.
 
 #### Estado de implementación (Entrega 3 — final)
@@ -140,8 +148,9 @@ Las cinco funcionalidades del MVP funcionan de extremo a extremo: navegador → 
 | F3 | Análisis de encaje | ✅ Operativa: clasificación de cada requisito por la IA, puntuación calculada en Java, aviso de bloqueante y sugerencias | JP-BE-06, JP-FE-04 |
 | F4 | Carta y CV adaptados con PDF | ✅ Operativa: pestañas "Carta" y "CV adaptado" en el detalle de la oferta para generar con IA, editar (cada guardado es una versión nueva "Editada por mí"), ver el historial y exportar a PDF | JP-BE-07, JP-FE-05 |
 | F5 | Tablero de candidaturas | ✅ Operativa: "Guardar en el tablero" desde el detalle de la oferta y kanban en `/tablero`, con arrastre por ratón y teclado, panel de notas y fechas, y pestañas con "Mover a…" en móvil | JP-BE-08, JP-FE-06 |
+| F6 | Búsqueda automática de ofertas (opcional) | 📝 Especificada (JP-DOC-03), pendiente de implementar | JP-DB-02, JP-BE-09, JP-BE-10, JP-FE-07, JP-QA-02 |
 
-**No implementado:** los *should-have* S1 y S2 y el despliegue público, que es opcional. El detalle está en la [sección 8](#8-deuda-técnica-y-fuera-de-alcance).
+**No implementado:** los *should-have* S1 y S2, la funcionalidad opcional F6 (solo especificada) y el despliegue público, que es opcional. El detalle está en la [sección 8](#8-deuda-técnica-y-fuera-de-alcance).
 
 > **Sobre la IA.** Por defecto la app funciona en modo `LLM_MODE=fake`: `FakeLlmGateway` devuelve respuestas fijas (`backend/src/main/resources/fake-llm/*.json`) para el CV, la oferta, el encaje, la carta y el CV adaptado. Así, todo el flujo es real (se guarda en la BD, Java calcula la puntuación y se ve en el navegador) menos la respuesta del modelo, y **se puede revisar sin API key**. Con `LLM_MODE=real` y una `ANTHROPIC_API_KEY`, `SpringAiLlmGateway` llama a Claude (por defecto `claude-sonnet-5-5`); se probó con la API real (capturas 06 y 07 de la sección 1.3). La validación automática con el modelo real es `LlmLiveIT` (JP-AI-01, ver 2.6).
 
@@ -290,11 +299,19 @@ ANTHROPIC_API_KEY=
 # Vacío = claude-sonnet-5-5
 ANTHROPIC_MODEL=
 
+# Búsqueda automática de ofertas (F6, opcional)
+# fake | jooble. Vacío = fake (ofertas de ejemplo, sin llamadas externas)
+JOB_SOURCE_MODE=
+# Clave de la API de Jooble (es.jooble.org). Obligatoria solo con JOB_SOURCE_MODE=jooble
+JOOBLE_API_KEY=
+
 # Frontend
 # Ruta relativa: en desarrollo la reenvía el proxy de Vite (:5173 → :8080) y en producción, nginx.
 # Se aplica al construir la imagen del frontend; npm run dev no lee este .env y usa /api/v1 por defecto.
 VITE_API_BASE_URL=/api/v1
 ```
+
+- `JOB_SOURCE_MODE` y `JOOBLE_API_KEY` son de la búsqueda automática (F6, opcional, ver 1.2). Vacías, la búsqueda usa `FakeJobSource` (ofertas de ejemplo de Sevilla) y no llama a nadie. Cuando esté implementada (JP-BE-09), para usar Jooble habrá que pedir una clave en es.jooble.org y poner `JOB_SOURCE_MODE=jooble`; sin clave, el backend no arrancará.
 
 #### Paso 2 — Opción A: todo con Docker Compose (recomendada)
 
@@ -444,11 +461,17 @@ flowchart LR
         SVC --> PORT["ai · LlmGateway<br/>(puerto / interfaz)"]
         PORT --> REAL["SpringAiLlmGateway<br/>(adaptador real · Spring AI)"]
         PORT --> FAKE["FakeLlmGateway<br/>(modo fake · tests · e2e)"]
+        SCH["jobsearch · @Scheduled 8:00<br/>+ Buscar ahora (F6, opcional)"] -.-> JSP["jobsearch · JobSource<br/>(puerto / interfaz)"]
+        JSP -.-> JREAL["JoobleJobSource"]
+        JSP -.-> JFAKE["FakeJobSource<br/>(modo fake · tests · e2e)"]
     end
 
     REPO --> DB[("PostgreSQL 16<br/>migraciones Flyway")]
     REAL -- "HTTPS" --> LLM["API de Anthropic<br/>Claude"]
+    JREAL -. "HTTPS · máx. 20 peticiones/día" .-> JOOBLE["API de Jooble<br/>(agregador de ofertas)"]
 ```
+
+Las líneas discontinuas son la búsqueda automática (F6), opcional y aún sin implementar (ver 1.2).
 
 **Patrón elegido: monolito modular en capas + SPA desacoplada.**
 
@@ -520,6 +543,7 @@ flowchart LR
 | **Módulo `document`** | `LlmGateway`, CommonMark, OpenHTMLtoPDF | Genera la carta y el CV adaptado en Markdown, versiona los cambios y exporta a PDF. |
 | **Módulo `tracker`** | Spring Data JPA | Candidaturas, reglas de transición de estado (`ApplicationStatusPolicy`) e historial de cambios. |
 | **Módulo `ai`** | Spring AI (`ChatModel` + `BeanOutputConverter`) | Adaptador al modelo Claude. Plantillas de prompt versionadas en `resources/prompts/*.st` (con las reglas comunes en `_system-base.st`), conversión de la respuesta a `record` Java, validación del esquema y un reintento si la respuesta no es válida. `LLM_MODE` (`fake` por defecto, o `real`) elige el adaptador; en `real`, sin `ANTHROPIC_API_KEY` la app no arranca. Con el perfil `e2e`, `real` no se admite: la app no arranca aunque haya API key. Cada llamada puede cambiar `maxTokens` sobre la configuración general (`spring.ai.anthropic.chat.*`, 4.096 tokens): la extracción del CV usa 8.192, para que un CV largo no se corte; ofertas y análisis usan la general. No se envía `temperature`: `claude-sonnet-5-5` la rechaza con un 400 (*"`temperature` is deprecated for this model"*, comprobado en JP-BE-04). |
+| **Módulo `jobsearch`** (F6, opcional) | `JobSource` (`JoobleJobSource` / `FakeJobSource`), Spring `RestClient`, `@Scheduled` | Preferencias de búsqueda, búsqueda diaria y bajo demanda, filtro en Java (`OfferFilter`, `RemoteDetector`, `SeniorityDetector`, `SkillMatcher`: Java puro, sin Spring), cupo diario global de peticiones y sugerencias ("Me interesa" crea la oferta con el servicio de `offer`). `JOB_SOURCE_MODE` (vacío o `fake` por defecto, o `jooble`) elige la fuente; con `jooble`, sin `JOOBLE_API_KEY` la app no arranca. Ver HU-06. |
 | **Persistencia** | PostgreSQL 16, Spring Data JPA (Hibernate), Flyway | Modelo relacional, migraciones versionadas y datos de prueba. |
 | **Módulo `shared`** | Spring Security, Bucket4j, Bean Validation | Configuración (`Clock` de `Europe/Madrid`, OpenAPI, comprobación de variables obligatorias), seguridad JWT, límites de peticiones, validadores comunes y el `@RestControllerAdvice` único que devuelve `ProblemDetail`. |
 | **Tests** | JUnit 6, Mockito, AssertJ, Testcontainers, MockMvc, JaCoCo, Vitest, React Testing Library, MSW, Playwright for Java | Ver sección 2.6. |
@@ -544,16 +568,19 @@ jobpilot/
 │       │   │   ├── document/        # F4: carta / CV adaptado, versiones, PdfRenderer
 │       │   │   ├── tracker/         # F5: candidaturas, ApplicationStatusPolicy, historial
 │       │   │   │                    #     (cada uno con web/ · service/ · domain/ · repository/)
+│       │   │   ├── jobsearch/       # F6 (opcional): preferencias, JobSource (Jooble / Fake), OfferFilter, sugerencias
 │       │   │   ├── ai/              # LlmGateway (puerto), SpringAiLlmGateway, FakeLlmGateway, validadores
 │       │   │   └── shared/          # config, security, ratelimit, validation, web, error (GlobalExceptionHandler)
 │       │   └── resources/
 │       │       ├── application.yml  # + application-dev.yml, application-e2e.yml, application-prod.yml
 │       │       ├── db/migration/    # V1__init_schema.sql, V2__work_mode_not_null.sql, V3__match_analyses_summary_suggestions.sql
+│       │       │                    # (+ V4__job_search.sql, F6: JP-DB-02)
 │       │       ├── db/seed/         # R__demo_data.sql (solo perfil dev)
 │       │       ├── db/e2e-seed/     # R__e2e_data.sql (solo perfil e2e)
 │       │       ├── prompts/         # _system-base.st, cv-extraction.st, offer-extraction.st, match.st,
 │       │       │                    # document-carta.st, document-cv-adaptado.st
-│       │       └── fake-llm/        # respuestas fijas del modo fake (JSON), usadas en dev, tests y E2E
+│       │       ├── fake-llm/        # respuestas fijas del modo fake (JSON), usadas en dev, tests y E2E
+│       │       └── fake-job-source/ # F6: ofertas de ejemplo de Sevilla para FakeJobSource (JSON)
 │       └── test/
 │           ├── java/com/jobpilot/   # unitarios (*Test) e integración (*IT)
 │           └── resources/           # config de tests, respuestas y prompts solo para tests, fixtures/llm-live/ (LlmLiveIT)
@@ -569,7 +596,8 @@ jobpilot/
 │       │   ├── offers/
 │       │   ├── analysis/
 │       │   ├── documents/
-│       │   └── tracker/             # tablero kanban
+│       │   ├── tracker/             # tablero kanban
+│       │   └── jobsearch/           # F6 (opcional): "Ofertas para ti" y preferencias de búsqueda
 │       ├── components/              # componentes UI reutilizables
 │       └── test/                    # setup de Vitest y handlers de MSW
 ├── e2e/                             # tests E2E con Playwright for Java (pom.xml, mvnw, MainFlowE2ETest, RegistrationE2ETest)
@@ -614,8 +642,8 @@ flowchart LR
 
 - `backend` y `frontend` se ejecutan en paralelo; `e2e` solo en las PRs y si los dos pasan. No hay job de despliegue (fuera de alcance, ver más abajo).
 - El job `e2e` genera en cada ejecución credenciales de un solo uso (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`), comprueba que `docker-compose.e2e.yml` fija `LLM_MODE=fake` aunque el entorno diga `real`, levanta el stack con `--wait`, ejecuta `scripts/smoke-test.sh` y después la suite de Playwright (`e2e/`, JP-QA-01): instala Chromium con sus dependencias (`./mvnw exec:java -Dexec.args="install --with-deps chromium"`; si Chromium ya está en la caché, solo las dependencias, con `install-deps`) y ejecuta `./mvnw test`. Si falla, sube como artefacto las trazas de Playwright y las capturas (`e2e/target/e2e-artifacts/`).
-- La CI no usa secretos del repositorio ni llama a la API de Anthropic.
-- Imágenes: `backend/Dockerfile` (Maven → `eclipse-temurin:21-jre`, usuario sin privilegios, *healthcheck* con `curl` contra `/actuator/health`; si la imagen base dejara de traer `curl`, se instala al construir) y `frontend/Dockerfile` (Node 22 → `nginx:1.28-alpine`; `nginx.conf` sirve la SPA, reenvía `/api/` al backend y añade las cabeceras de seguridad de 2.5).
+- La CI no usa secretos del repositorio ni llama a la API de Anthropic. Tampoco llamará a la de Jooble (F6): `docker-compose.e2e.yml` fijará `JOB_SOURCE_MODE=fake` y la CI lo comprobará igual que `LLM_MODE` (JP-QA-02).
+- Imágenes: `backend/Dockerfile` (Maven → `eclipse-temurin:21-jre`, usuario sin privilegios, *healthcheck* con `curl` contra `/actuator/health`; si la imagen base dejara de traer `curl`, se instala al construir) y `frontend/Dockerfile` (Node 22 → `nginx:1.29-alpine`; `nginx.conf` sirve la SPA, reenvía `/api/` al backend y añade las cabeceras de seguridad de 2.5).
 
 #### Por qué la CI es ligera y el cambio de repositorio
 
@@ -652,13 +680,15 @@ El despliegue público es opcional en el máster y no se ha hecho. La evidencia 
 | **Subida de ficheros** | Solo se aceptan PDF de hasta 5 MB y 10 páginas; se comprueba el tipo MIME y la firma `%PDF`. El fichero no se guarda en disco (ni siquiera en temporales: multipart y PDFBox trabajan en memoria): se extrae su texto y se descarta. Todo se comprueba antes de llamar a la IA, así que un fichero rechazado no gasta cupo. El texto extraído (máx. 50.000 caracteres) espera en memoria 30 minutos a que el usuario confirme el perfil con `PUT /profile`, y solo entonces se guarda en `cv_raw_text` (JP-BE-04). |
 | **Exportación a PDF** | El Markdown de la carta y del CV no es de fiar (lo escribe el usuario o la IA a partir de una oferta pegada). CommonMark escapa el HTML crudo (`escapeHtml`): un `<script>` o un `<img>` se ven como texto. Las imágenes de Markdown no se insertan (se escribe su texto alternativo) y solo se conservan los enlaces `http`, `https` y `mailto` (de `javascript:`, `file:`, `data:`... queda solo el texto). Además, OpenHTMLtoPDF no puede cargar ningún recurso externo: un control de acceso que lo rechaza todo antes y después de resolver la URI, un resolvedor que no resuelve nada y ninguna implementación de protocolos (http, https, file, data, jar...), así que no hay SSRF ni lectura de ficheros del servidor. Lo cubre `PdfRendererTest` con un servidor HTTP local que cuenta las peticiones (JP-BE-07). |
 | **Mitigación de *prompt injection*** | El texto del CV y de la oferta se envía delimitado y marcado como *datos* en el prompt de sistema. El modelo no tiene herramientas ni acceso a nada. Su respuesta se valida contra un esquema estricto antes de usarla, y la puntuación la calcula Java, no el modelo. |
-| **Sin SSRF** | El backend nunca descarga la URL que introduce el usuario; solo la guarda como texto. |
-| **Límite de peticiones** | Única fuente de verdad de los límites de uso (IA y login). Por usuario: 30 peticiones por hora a los endpoints que llaman al LLM, con Bucket4j; si se supera, `429` con `Retry-After`. Global: un `Semaphore` permite como máximo 3 llamadas simultáneas al LLM; si no hay hueco, `503` con `Retry-After`. Esto protege del abuso, controla el coste y evita agotar los hilos del servidor. **Login:** máximo 10 intentos por minuto por IP + email en `POST /auth/login` (cuentan todos, correctos o no, y se comprueba antes de la contraseña), también con Bucket4j; si se supera, `429` con `Retry-After`, para frenar los ataques de fuerza bruta. Los cubos se recargan de forma progresiva (30/h = una petición cada 2 min), las peticiones que no pasan la validación (400) o que no llegan a la IA (404, 409) no gastan cupo, y el 429 es `rate-limit-exceeded`. La IP del cliente la da Tomcat (`server.forward-headers-strategy: native`): solo acepta `X-Forwarded-For` si la petición llega desde un proxy interno (nginx en la red de Docker), y nginx sustituye esa cabecera en lugar de añadir a la que mande el cliente (JP-BE-05). |
+| **Sin SSRF** | El backend nunca descarga la URL que introduce el usuario; solo la guarda como texto. La búsqueda automática (F6) solo llama a una URL fija de la configuración (`jobpilot.job-search.jooble.base-url`); los enlaces de las ofertas tampoco se descargan nunca: los abre el usuario en su navegador. |
+| **Clave de Jooble (F6)** | La API de Jooble lleva la clave **en la ruta de la URL** (`POST https://es.jooble.org/api/{key}`), así que esa URL nunca se registra: ni en los logs propios ni en los mensajes de excepción. Los errores de `RestClient` incluyen la URL en su mensaje, por eso `JoobleJobSource` los convierte en `JobSourceUnavailableException` **sin la excepción original** y solo registra el estado HTTP o el tipo de error; el log de `org.springframework.web.client` no baja de `INFO`. Un test con `OutputCaptureExtension` comprueba que la clave no aparece en la salida, ni siquiera cuando Jooble falla (JP-BE-09). La clave se lee de `JOOBLE_API_KEY` y solo es obligatoria con `JOB_SOURCE_MODE=jooble`. |
+| **Contenido externo (F6)** | El título y el extracto de Jooble vienen con HTML (`<b>`, `&nbsp;`): `JoobleJobSource` lo convierte a texto plano antes de guardarlo y el frontend lo pinta como texto (React lo escapa), nunca como HTML. Los enlaces se abren con `rel="noopener noreferrer"`. |
+| **Límite de peticiones** | Única fuente de verdad de los límites de uso (IA, login y búsqueda automática). Por usuario: 30 peticiones por hora a los endpoints que llaman al LLM, con Bucket4j; si se supera, `429` con `Retry-After`. Global: un `Semaphore` permite como máximo 3 llamadas simultáneas al LLM; si no hay hueco, `503` con `Retry-After`. Esto protege del abuso, controla el coste y evita agotar los hilos del servidor. **Login:** máximo 10 intentos por minuto por IP + email en `POST /auth/login` (cuentan todos, correctos o no, y se comprueba antes de la contraseña), también con Bucket4j; si se supera, `429` con `Retry-After`, para frenar los ataques de fuerza bruta. Los cubos se recargan de forma progresiva (30/h = una petición cada 2 min), las peticiones que no pasan la validación (400) o que no llegan a la IA (404, 409) no gastan cupo, y el 429 es `rate-limit-exceeded`. La IP del cliente la da Tomcat (`server.forward-headers-strategy: native`): solo acepta `X-Forwarded-For` si la petición llega desde un proxy interno (nginx en la red de Docker), y nginx sustituye esa cabecera en lugar de añadir a la que mande el cliente (JP-BE-05). **Búsqueda automática (F6):** "Buscar ahora" (`POST /job-search/runs`) admite 2 peticiones por usuario cada 24 h (Bucket4j, recarga progresiva; `429 rate-limit-exceeded`), y todas las búsquedas juntas (diaria y manuales, de todos los usuarios) tienen un **tope global de 20 peticiones al día a Jooble** (de las 100 que permite su clave), contado en la BD (`job_source_daily_usage`) por día de `Europe/Madrid`; si se agota, `503 job-source-quota-exhausted` con `Retry-After` hasta las 0:00. La búsqueda no llama a la IA; "Me interesa" sí (extracción de la oferta), con el cupo de 30/h de siempre. |
 | **CORS** | Solo se permite el origen del frontend (`CORS_ALLOWED_ORIGINS`). |
 | **Cabeceras de seguridad (nginx)** | `frontend/nginx.conf` envía `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` y `Permissions-Policy`. La CSP es `default-src 'self'` con **`script-src 'self'` estricto** (sin scripts en línea ni `eval`): es la mitigación principal frente a un XSS que intentara leer el JWT de `localStorage`. **`style-src` permite `'unsafe-inline'`** porque dnd-kit (tablero, JP-FE-06) mueve las tarjetas con estilos en línea (`style="transform: …"`); los estilos en línea no ejecutan código, y el riesgo que queda (inyección de CSS) es mucho menor. Además: `connect-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'` y `frame-ancestors 'none'`. |
 | **Gestión de secretos** | Variables de entorno; `.env` está en `.gitignore` y `.env.example` va con los valores vacíos. |
 | **Errores seguros** | Manejador global (`@RestControllerAdvice`) que devuelve `ProblemDetail` sin trazas internas. |
-| **Datos personales** | El CV contiene datos personales: solo se guarda lo necesario (texto extraído y perfil), se borra en cascada al eliminar la cuenta y nunca se envía al LLM nada que no haga falta para la tarea. Tampoco el nombre ni el email: la carta generada termina en la despedida y el servidor añade el `full_name` como firma antes de guardarla (JP-BE-07). |
+| **Datos personales** | El CV contiene datos personales: solo se guarda lo necesario (texto extraído y perfil), se borra en cascada al eliminar la cuenta y nunca se envía al LLM nada que no haga falta para la tarea. Tampoco el nombre ni el email: la carta generada termina en la despedida y el servidor añade el `full_name` como firma antes de guardarla (JP-BE-07). A Jooble (F6) solo se envían los puestos y la ciudad de las preferencias, nunca datos del perfil ni de la cuenta. |
 | **Dependencias** | Dependabot (`.github/dependabot.yml`) para Maven, npm, GitHub Actions y las imágenes Docker, en `/backend`, `/frontend` y `/e2e`: revisión mensual, un PR agrupado por ecosistema y como mucho 3 PRs abiertos por ecosistema. Ignora las versiones mayores y, en Spring Boot y Spring AI, también las menores (el stack fija 4.1.x y 2.0.x); se suben a mano. |
 
 ### **2.6. Tests**
@@ -751,6 +781,10 @@ erDiagram
     USERS ||--o{ APPLICATIONS : "gestiona"
     JOB_OFFERS ||--o| APPLICATIONS : "se registra como"
     APPLICATIONS ||--o{ APPLICATION_STATUS_HISTORY : "registra"
+    USERS ||--o| JOB_SEARCH_PREFERENCES : "configura"
+    USERS ||--o{ OFFER_SUGGESTIONS : "recibe"
+    EXTERNAL_OFFERS ||--o{ OFFER_SUGGESTIONS : "se sugiere en"
+    OFFER_SUGGESTIONS |o--o| JOB_OFFERS : "se importa como"
 
     USERS {
         uuid id PK
@@ -872,7 +906,57 @@ erDiagram
         varchar to_status "NOT NULL"
         timestamptz changed_at "NOT NULL"
     }
+
+    JOB_SEARCH_PREFERENCES {
+        uuid user_id PK,FK "F6 · una fila por usuario"
+        boolean enabled "NOT NULL DEFAULT false"
+        jsonb keywords "NOT NULL, array JSON de 0 a 3 puestos, al menos 1 si enabled"
+        varchar city "max 120, obligatoria si enabled"
+        smallint radius_km "NOT NULL, 0 | 4 | 8 | 16 | 26 | 40 | 80"
+        boolean accepts_remote "NOT NULL DEFAULT false"
+        timestamptz last_search_at "última búsqueda completa"
+        timestamptz created_at "NOT NULL"
+        timestamptz updated_at "NOT NULL"
+    }
+
+    EXTERNAL_OFFERS {
+        uuid id PK
+        varchar source "NOT NULL, JOOBLE | FAKE, UK (source, external_id)"
+        varchar external_id "NOT NULL, max 40"
+        varchar title "NOT NULL, max 300"
+        varchar company "max 200"
+        varchar location "max 200"
+        text snippet "texto plano, sin HTML"
+        varchar salary_text "max 120, tal como lo da la fuente"
+        varchar publisher "max 120, portal de origen"
+        varchar link "NOT NULL, max 2048"
+        date posted_on
+        boolean remote_detected "NOT NULL"
+        timestamptz first_seen_at "NOT NULL"
+    }
+
+    OFFER_SUGGESTIONS {
+        uuid id PK
+        uuid user_id FK "NOT NULL"
+        uuid external_offer_id FK "NOT NULL, UK (user_id, external_offer_id)"
+        varchar status "NOT NULL, NUEVA | INTERESA | DESCARTADA | FILTRADA"
+        varchar filter_reason "solo en FILTRADA"
+        varchar dedup_key "NOT NULL, título + empresa + ubicación normalizados"
+        jsonb matched_skills "NOT NULL, array JSON de habilidades"
+        smallint match_count "NOT NULL, CHECK >= 0"
+        uuid job_offer_id FK,UK "solo en INTERESA o DESCARTADA"
+        timestamptz created_at "NOT NULL"
+        timestamptz updated_at "NOT NULL"
+    }
+
+    JOB_SOURCE_DAILY_USAGE {
+        varchar source PK "JOOBLE | FAKE"
+        date usage_date PK "día en Europe/Madrid"
+        smallint requests_count "NOT NULL, CHECK >= 0"
+    }
 ```
+
+Las cuatro últimas tablas son de la búsqueda automática (F6, opcional) y llegan con `V4__job_search.sql` (JP-DB-02).
 
 ### **3.2. Descripción de entidades principales:**
 
@@ -1036,6 +1120,66 @@ Como `offer_id` es `NOT NULL` y es la misma columna en las dos FKs, es imposible
 
 Las transiciones permitidas no se expresan en la base de datos (necesitarían un *trigger*); las aplica `ApplicationStatusPolicy` en Java.
 
+#### Búsqueda automática de ofertas (F6, opcional) — `V4__job_search.sql`
+
+Las cuatro tablas siguientes son de F6 (HU-06) y las crea `V4__job_search.sql` (JP-DB-02). Dos excepciones a las convenciones de arriba: `external_offers` es un **catálogo común** a todos los usuarios (datos públicos de la fuente, sin datos personales), así que no cuelga de ningún usuario y no se borra en cascada; y `job_source_daily_usage` tiene una clave primaria natural (fuente + día) en lugar de un UUID, porque es un contador.
+
+#### `job_search_preferences` — Preferencias de búsqueda
+
+| Atributo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| user_id | UUID | PK; FK → users.id, ON DELETE CASCADE | Una fila por usuario. Si no existe, la búsqueda está desactivada. |
+| enabled | BOOLEAN | NOT NULL DEFAULT false | Interruptor. Desactivada, el usuario no entra en la búsqueda diaria y "Buscar ahora" responde `409 job-search-disabled`. |
+| keywords | JSONB | NOT NULL DEFAULT '[]', CHECK (jsonb_typeof(keywords) = 'array' AND jsonb_array_length(keywords) <= 3); CHECK (NOT enabled OR jsonb_array_length(keywords) >= 1) | Puestos que se buscan, p. ej. `["Desarrollador Java", "Desarrollador Full Stack"]`. Una petición a la fuente por puesto. La forma de cada elemento (texto de 2 a 80 caracteres, sin repetir sin distinguir mayúsculas) la valida la aplicación. |
+| city | VARCHAR(120) | CHECK (NOT enabled OR city IS NOT NULL) | Se envía a la fuente como `location`. |
+| radius_km | SMALLINT | NOT NULL DEFAULT 26, CHECK IN (0, 4, 8, 16, 26, 40, 80) | Radio alrededor de la ciudad. Valores de la documentación de la API de Jooble (`radius`); se confirman en JP-BE-09. |
+| accepts_remote | BOOLEAN | NOT NULL DEFAULT false | Si es false, se filtran las ofertas en las que se detecta remoto (ver HU-06). |
+| last_search_at | TIMESTAMPTZ | | Fin de la última búsqueda **completa** (todos los puestos). Si el cupo global se acaba a mitad, no se actualiza y el usuario va primero en la siguiente búsqueda diaria. |
+| created_at / updated_at | TIMESTAMPTZ | NOT NULL | |
+
+#### `external_offers` — Ofertas recibidas de la fuente (catálogo común)
+
+| Atributo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id | UUID | PK | |
+| source | VARCHAR(12) | NOT NULL, CHECK IN (JOOBLE, FAKE); UNIQUE (source, external_id) | Fuente que la devolvió. **Primera deduplicación:** una oferta de la fuente se guarda una sola vez, aunque la reciban varios usuarios o varias búsquedas. |
+| external_id | VARCHAR(40) | NOT NULL | `id` de la fuente. En Jooble es un entero de 64 bits con signo (puede ser negativo), por eso se guarda como texto. |
+| title | VARCHAR(300) | NOT NULL | Texto plano (sin HTML). Los campos de texto que superan su longitud se recortan en Java. |
+| company | VARCHAR(200) | | Tal como lo da la fuente. En Jooble no es fiable: en la prueba, 25 de 39 ofertas decían "Jobleads" (un revendedor). |
+| location | VARCHAR(200) | | |
+| snippet | TEXT | CHECK (char_length(snippet) <= 1000) | Extracto en texto plano (se quita el HTML y se decodifican las entidades). En Jooble mide unos 300 caracteres. |
+| salary_text | VARCHAR(120) | | Salario tal como viene ("de 30000 a 38000 €/año"); no se convierte a número. |
+| publisher | VARCHAR(120) | | Portal de origen (campo `source` de Jooble, p. ej. `oficinaempleo.com`). |
+| link | VARCHAR(2048) | NOT NULL | Enlace a la oferta (en Jooble, `https://es.jooble.org/jdp/…`). Nunca se descarga; pasa a `job_offers.source_url` con "Me interesa". |
+| posted_on | DATE | | Fecha de publicación o actualización (`updated` de Jooble, solo la parte de la fecha). |
+| remote_detected | BOOLEAN | NOT NULL | Calculado al recibirla (`RemoteDetector`, ver HU-06). |
+| first_seen_at | TIMESTAMPTZ | NOT NULL | |
+
+#### `offer_suggestions` — Qué ha pasado con cada oferta para cada usuario
+
+| Atributo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id | UUID | PK | |
+| user_id | UUID | FK → users.id, NOT NULL, ON DELETE CASCADE | |
+| external_offer_id | UUID | FK → external_offers.id, NOT NULL; UNIQUE (user_id, external_offer_id) | Una oferta de la fuente se procesa **una sola vez por usuario**: si vuelve a llegar de la fuente, se ignora, haya pasado o no el filtro. La fila guardada sí se vuelve a filtrar si cambian sus preferencias o su perfil (ver HU-06). |
+| status | VARCHAR(12) | NOT NULL, CHECK IN (NUEVA, INTERESA, DESCARTADA, FILTRADA) | NUEVA: se muestra en "Ofertas para ti". INTERESA: el usuario la ha importado con "Me interesa" (se sigue mostrando, con enlace a su oferta). DESCARTADA: la ha descartado y no vuelve a salir. FILTRADA: no ha pasado el filtro; nunca se muestra. |
+| filter_reason | VARCHAR(20) | CHECK IN (ANTIGUA, REMOTA, NIVEL_SENIOR, SIN_COINCIDENCIAS, DUPLICADA); CHECK ((status = 'FILTRADA') = (filter_reason IS NOT NULL)) | Primer motivo por el que no pasó el filtro, en ese orden (ver HU-06). |
+| dedup_key | VARCHAR(600) | NOT NULL; índice único parcial `(user_id, dedup_key) WHERE status <> 'FILTRADA'` | **Segunda deduplicación:** título + empresa + ubicación normalizados (minúsculas, sin tildes ni signos, espacios simples, unidos con `\|`). En la prueba con Jooble, un mismo título aparecía con dos `id` distintos. Una oferta que pasa el filtro pero cuya clave ya tiene el usuario (en NUEVA, INTERESA o DESCARTADA) se guarda como FILTRADA con motivo DUPLICADA: así una oferta descartada tampoco vuelve con otro `id`. |
+| matched_skills | JSONB | NOT NULL DEFAULT '[]', CHECK (jsonb_typeof(matched_skills) = 'array') | Habilidades del perfil que aparecen en el título o el extracto, con el nombre tal como está en el perfil, p. ej. `["Java", "Spring Boot"]`. Se calculan al recibir la oferta y se recalculan, junto con `match_count`, al volver a filtrar (solo en NUEVA y FILTRADA). |
+| match_count | SMALLINT | NOT NULL, CHECK ≥ 0 | Número de elementos de `matched_skills`; es el criterio de orden de "Ofertas para ti". |
+| job_offer_id | UUID | UNIQUE; FK compuesta (job_offer_id, user_id) → job_offers (id, user_id), ON DELETE SET NULL (job_offer_id); CHECK (job_offer_id IS NULL OR status IN ('INTERESA', 'DESCARTADA')) | Oferta creada con "Me interesa". La FK compuesta garantiza que es del mismo usuario y el `UNIQUE`, que una oferta viene de una sola sugerencia. Se conserva si después se descarta la sugerencia. Hoy las ofertas no se borran una a una; si se borraran, la sugerencia se queda en INTERESA sin oferta. |
+| created_at / updated_at | TIMESTAMPTZ | NOT NULL | |
+
+Transiciones de `status` (las aplica `JobSearchService` en Java, no la BD): NUEVA → INTERESA ("Me interesa"), NUEVA o INTERESA → DESCARTADA ("Descartar"; la oferta importada, si la hay, no se toca). Al volver a filtrar por un cambio de preferencias o de perfil: NUEVA → FILTRADA y FILTRADA → NUEVA. DESCARTADA es final, e INTERESA solo puede pasar a DESCARTADA. Los cambios usan un `UPDATE … WHERE status = :esperado`, para que dos peticiones simultáneas no importen la misma oferta dos veces.
+
+#### `job_source_daily_usage` — Cupo diario de peticiones a la fuente
+
+| Atributo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| source | VARCHAR(12) | PK (source, usage_date); CHECK IN (JOOBLE, FAKE) | |
+| usage_date | DATE | | Día en `Europe/Madrid`, calculado con el `Clock` de la aplicación. |
+| requests_count | SMALLINT | NOT NULL DEFAULT 0, CHECK ≥ 0 | Peticiones hechas ese día. Antes de cada petición se reserva una con un `INSERT … ON CONFLICT (source, usage_date) DO UPDATE SET requests_count = requests_count + 1 WHERE requests_count < :limite` en una transacción corta; si no actualiza ninguna fila, el cupo está agotado y no se llama. La petición cuenta aunque luego falle (la fuente también la cuenta). El límite (20) está en la configuración, no en la BD. |
+
 #### Índices
 
 | Tabla | Índice | Consulta a la que sirve |
@@ -1056,6 +1200,15 @@ Las transiciones permitidas no se expresan en la base de datos (necesitarían un
 | `applications` | UNIQUE (offer_id) | Una candidatura por oferta; FK compuesta. |
 | `applications` | (user_id, status, board_position) | **Tablero:** candidaturas por columna y en orden. |
 | `application_status_history` | (application_id, changed_at) | Historial de una candidatura; FK. |
+| `job_search_preferences` | PK (user_id) | Preferencias del usuario; FK. |
+| `job_search_preferences` | (last_search_at NULLS FIRST) WHERE enabled | **Búsqueda diaria:** usuarios activados, primero los que llevan más tiempo sin búsqueda completa. |
+| `external_offers` | UNIQUE (source, external_id) | Primera deduplicación: no guardar dos veces la misma oferta de la fuente. |
+| `offer_suggestions` | UNIQUE (user_id, external_offer_id) | No procesar dos veces la misma oferta para un usuario. |
+| `offer_suggestions` | UNIQUE (user_id, dedup_key) WHERE status <> 'FILTRADA' | Segunda deduplicación (título + empresa + ubicación). |
+| `offer_suggestions` | (user_id, status, match_count DESC) | **"Ofertas para ti":** NUEVA e INTERESA de un usuario, ordenadas por coincidencias; FK de `user_id`. |
+| `offer_suggestions` | (external_offer_id) | FK. |
+| `offer_suggestions` | UNIQUE (job_offer_id) | Una sugerencia por oferta importada; FK compuesta (`job_offer_id`, `user_id`). |
+| `job_source_daily_usage` | PK (source, usage_date) | Reservar una petición del cupo del día. |
 
 Consulta del dashboard (la puntuación es la del último análisis de cada oferta):
 
@@ -1099,21 +1252,25 @@ Los schemas citados están definidos en `components.schemas` del YAML de abajo.
 | 409 | `email-already-registered` | Email ya registrado | Registro con un email que ya existe (sin distinguir mayúsculas) |
 | 409 | `offer-already-extracted` | La oferta ya tiene sus requisitos extraídos | `POST /offers/{offerId}/extraction` sobre una oferta COMPLETADA |
 | 409 | `profile-concurrent-update` | El perfil se ha guardado a la vez desde otra petición | `PUT /profile` que choca en la BD con otro `PUT` simultáneo del mismo usuario (p. ej. dos pestañas creando el perfil a la vez) |
-| 409 | `profile-required` | Necesitas crear tu perfil | `POST /offers/{offerId}/analysis` de un usuario que aún no tiene perfil (el frontend lo lleva a crearlo) |
+| 409 | `profile-required` | Necesitas crear tu perfil | `POST /offers/{offerId}/analysis` de un usuario que aún no tiene perfil (el frontend lo lleva a crearlo). También `PUT /job-search/preferences` con `enabled: true` sin perfil (F6) |
 | 409 | `offer-not-extracted` | La oferta no tiene requisitos extraídos | `POST /offers/{offerId}/analysis` sobre una oferta PENDIENTE o FALLIDA, o sin requisitos |
 | 409 | `application-already-exists` | La oferta ya está en el tablero | `POST /applications` de una oferta que ya tiene candidatura |
 | 409 | `analysis-required` | La oferta no tiene análisis de encaje | `POST /offers/{offerId}/documents` sobre una oferta que aún no tiene ningún análisis (no llega a la IA ni gasta cupo) |
 | 409 | `document-version-conflict` | El documento ha cambiado | `POST /documents/{documentId}/versions` a partir de una versión que ya no es la última (bloqueo optimista: la versión siguiente a la de `documentId` ya existe), o una regeneración que choca dos veces con otra escritura simultánea |
 | 409 | `invalid-status-transition` | Transición de estado no permitida | `PATCH /applications/{applicationId}/status` que no cumple las reglas de transición de la HU-05; el `detail` dice de qué estado a cuál |
 | 409 | `version-conflict` | La candidatura ha cambiado | `PATCH /applications/{applicationId}` o `/status` con una `version` que ya no es la guardada (bloqueo optimista) |
+| 409 | `job-search-disabled` | La búsqueda automática está desactivada | `POST /job-search/runs` de un usuario que no la tiene activada (F6) |
+| 409 | `suggestion-already-imported` | Ya has importado esta oferta | `POST /job-search/suggestions/{suggestionId}/offer` sobre una sugerencia en INTERESA. Incluye la propiedad `offerId` con la oferta que ya existe, y el frontend la abre (F6) |
 | 409 | *(uno por caso)* | *(uno por caso)* | Otros conflictos de negocio que se añadan |
 | 415 | `invalid-cv-file` | Fichero no válido | `POST /profile/cv` con un fichero que no es un PDF legible: tipo MIME distinto de `application/pdf`, sin la firma `%PDF-`, corrupto o con contraseña de apertura. `detail`: "Solo se admiten PDF de hasta 5 MB." |
 | 422 | `cv-without-text` | El PDF no tiene texto | `POST /profile/cv` con un PDF del que no se extraen al menos 50 caracteres (p. ej. escaneado); el frontend sugiere subir un PDF con texto o rellenar el perfil a mano |
-| 429 | `rate-limit-exceeded` | Demasiadas peticiones | Límite de IA por usuario o de intentos de login superado (ver 2.5), con la cabecera `Retry-After` (segundos) |
+| 429 | `rate-limit-exceeded` | Demasiadas peticiones | Límite de IA por usuario, de intentos de login o de "Buscar ahora" (F6) superado (ver 2.5), con la cabecera `Retry-After` (segundos) |
 | 500 | `internal-error` | Error interno | Error no controlado (la traza solo va al log) |
 | 502 | `llm-invalid-response` | Respuesta de la IA no válida | `LlmInvalidResponse` |
 | 503 | `llm-overloaded` | La IA está saturada | `LlmOverloaded`, con la cabecera `Retry-After` (segundos) |
 | 504 | `llm-timeout` | La IA no ha respondido a tiempo | `LlmTimeout` |
+| 502 | `job-source-unavailable` | La fuente de ofertas no responde | `POST /job-search/runs` cuando Jooble devuelve un error, no responde en 10 s o devuelve algo que no se puede leer (F6). El `detail` nunca incluye la URL de Jooble (lleva la clave). Las ofertas de los puestos que sí se buscaron se guardan |
+| 503 | `job-source-quota-exhausted` | Se ha agotado el cupo diario de búsquedas | `POST /job-search/runs` cuando el tope global de peticiones a la fuente de ese día ya se ha alcanzado (F6), con `Retry-After` = segundos hasta las 0:00 de `Europe/Madrid`. Si se agota a mitad de una búsqueda, la respuesta es 200 con `complete: false` |
 
 Los errores estándar del framework que no son de dominio (405, 406, 415, 404 de ruta inexistente…) también se devuelven como `ProblemDetail`, con el `type` por defecto (`about:blank`) y el título estándar de HTTP.
 
@@ -1122,7 +1279,7 @@ Los errores estándar del framework que no son de dominio (405, 406, 415, 404 de
 | POST | `/auth/register` · `/auth/login` (públicos) | `RegisterRequest` · `LoginRequest` | 201 / 200 `AuthResponse` | 400, 401 (login), 409 (email ya registrado), 429 (login: demasiados intentos, ver 2.5) | Autenticación |
 | POST | `/profile/cv` 🤖 | multipart (`file`, PDF ≤ 5 MB y ≤ 10 páginas) | 200 `CvDraftResponse`: el **borrador** del perfil, **sin guardarlo**. El texto extraído y el nombre del fichero esperan en memoria 30 min y pasan a `cv_raw_text` y `cv_file_name` con el siguiente `PUT /profile` | 400, 415 `invalid-cv-file`, 422 `cv-without-text` (ninguno llega a la IA ni gasta cupo) | F1 — Subir CV y obtener el borrador |
 | GET | `/profile` | — | 200 `ProfileResponse` | 404 (aún no hay perfil) | F1 — Consultar el perfil |
-| PUT | `/profile` | `ProfileRequest` | **201** la primera vez (crea el perfil, sirve también para el perfil hecho a mano) · **200** después (lo reemplaza entero y conserva su id, sus análisis y su CV). Añade el CV subido en los últimos 30 min, si lo hay; sin él (o caducado) se guarda igual, sin error | 400 (también habilidades repetidas sin distinguir mayúsculas o `endDate` anterior a `startDate`), 409 `profile-concurrent-update` | F1 — Guardar el perfil revisado |
+| PUT | `/profile` | `ProfileRequest` | **201** la primera vez (crea el perfil, sirve también para el perfil hecho a mano) · **200** después (lo reemplaza entero y conserva su id, sus análisis y su CV). Añade el CV subido en los últimos 30 min, si lo hay; sin él (o caducado) se guarda igual, sin error. Con F6, además vuelve a filtrar las sugerencias guardadas en NUEVA y FILTRADA (ver HU-06) | 400 (también habilidades repetidas sin distinguir mayúsculas o `endDate` anterior a `startDate`), 409 `profile-concurrent-update` | F1 — Guardar el perfil revisado |
 | POST | `/offers` ⭐ | `CreateOfferRequest` | **201** `OfferResponse` + `Location` siempre que el texto sea válido. Si la IA falla, la oferta se guarda con `extractionStatus: FALLIDA` | 400, 429 (la oferta no se guarda) | **F2 — Importar oferta** |
 | POST | `/offers/{offerId}/extraction` 🤖 | — | 200 `OfferResponse`. Reintenta la extracción de una oferta PENDIENTE o FALLIDA y borra los requisitos y análisis anteriores en una sola transacción. Si la IA vuelve a fallar, queda FALLIDA | 404, 409 `offer-already-extracted` (la oferta ya está COMPLETADA) | F2 — Reintentar la extracción |
 | GET | `/offers` | — | 200 `OfferSummary[]` (incluye `latestScore`, `hasBlockingGap` y `applicationStatus`) | — | F2 — Dashboard |
@@ -1136,6 +1293,12 @@ Los errores estándar del framework que no son de dominio (405, 406, 415, 404 de
 | GET | `/applications` | — | 200 `ApplicationResponse[]` | — | F5 — Tablero |
 | POST | `/applications` | `CreateApplicationRequest` `{offerId}` | 201 `ApplicationResponse` en GUARDADA (historial con `from = NULL`) | 404 (la oferta no existe o es de otro usuario), 409 `application-already-exists` | F5 — Guardar en el tablero (también ofertas PENDIENTE o FALLIDA) |
 | PATCH | `/applications/{applicationId}` | `UpdateApplicationRequest` (`version` obligatoria) | 200 `ApplicationResponse`. Solo cambia los campos enviados (`null` borra el valor); no escribe en el historial | 400 (también si se vacía `appliedAt` en ENVIADA, ENTREVISTA u OFERTA), 404, 409 `version-conflict` | F5 — Notas, fechas y **orden dentro de la columna** |
+| GET | `/job-search/preferences` | — | 200 `JobSearchPreferencesResponse`. Si el usuario aún no las ha guardado, devuelve los valores por defecto (`enabled: false`, `keywords` = `suggestedKeywords`, `city` = ubicación del perfil, `radiusKm: 26`, `acceptsRemote: false`) sin crearlas | — | F6 — Ver las preferencias |
+| PUT | `/job-search/preferences` | `JobSearchPreferencesRequest` | 200 `JobSearchPreferencesResponse` (crea o reemplaza). Desactivarla no borra las sugerencias. Vuelve a filtrar las ofertas guardadas en NUEVA y FILTRADA, sin llamar a la fuente (ver HU-06) | 400, 409 `profile-required` (activarla sin tener perfil) | F6 — Activar, desactivar y configurar |
+| GET | `/job-search/suggestions` | — | 200 `SuggestionListResponse` | — | F6 — "Ofertas para ti" |
+| POST | `/job-search/runs` | — | 200 `SearchRunResponse`. Busca ya, para el usuario, todos sus puestos (una petición por puesto, 1 página) y aplica el filtro | 409 `job-search-disabled`, 429 `rate-limit-exceeded` (2 por usuario cada 24 h), 502 `job-source-unavailable`, 503 `job-source-quota-exhausted` (con `Retry-After`) | F6 — "Buscar ahora" |
+| PATCH | `/job-search/suggestions/{suggestionId}` | `UpdateSuggestionRequest` `{status: DESCARTADA}` | 200 `SuggestionResponse`. Desde NUEVA o INTERESA; si ya estaba DESCARTADA, 200 sin cambios. La oferta importada, si la hay, no se toca | 400, 404 (no existe, es de otro usuario o está FILTRADA) | F6 — "Descartar" |
+| POST | `/job-search/suggestions/{suggestionId}/offer` 🤖 | `ImportSuggestionRequest` `{rawText}` | **201** `OfferResponse` + `Location`, igual que `POST /offers` (con `sourceUrl` = `link` de la sugerencia). La sugerencia pasa a INTERESA con su `offerId` | 400, 404 (no existe, es de otro usuario, o está DESCARTADA o FILTRADA), 409 `suggestion-already-imported` (con `offerId`), 429 | F6 — "Me interesa" |
 | PATCH | `/applications/{applicationId}/status` ⭐ | `ChangeStatusRequest` | 200 `ApplicationResponse`. Al pasar a ENVIADA, `appliedAt` pasa a ser hoy si estaba vacía | 400 `validation-error` en `status` (mismo estado), 404, 409 `invalid-status-transition` / `version-conflict` | **F5 — Cambiar de columna** |
 
 ⭐ Endpoints principales detallados en OpenAPI a continuación (la plantilla pide un máximo de 3).
@@ -1523,6 +1686,87 @@ components:
               editedByUser: { type: boolean }
               createdAt: { type: string, format: date-time }
 
+    # --- F6 · Búsqueda automática de ofertas (opcional, HU-06) ---
+    JobSearchPreferencesRequest:
+      type: object
+      required: [enabled, keywords, radiusKm, acceptsRemote]
+      properties:
+        enabled: { type: boolean, description: 'Interruptor de la búsqueda. Para activarla hace falta tener perfil' }
+        keywords:
+          type: array
+          maxItems: 3
+          description: Puestos que se buscan. Al menos 1 si enabled es true; sin repetir sin distinguir mayúsculas
+          items: { type: string, minLength: 2, maxLength: 80 }
+        city: { type: string, nullable: true, maxLength: 120, description: 'Obligatoria si enabled es true' }
+        radiusKm: { type: integer, enum: [0, 4, 8, 16, 26, 40, 80] }
+        acceptsRemote: { type: boolean }
+
+    JobSearchPreferencesResponse:
+      allOf:
+        - $ref: '#/components/schemas/JobSearchPreferencesRequest'
+        - type: object
+          properties:
+            suggestedKeywords:
+              type: array
+              maxItems: 3
+              description: Puestos propuestos a partir del perfil (titular y puestos de las experiencias, sin repetir). Vacío si no hay perfil
+              items: { type: string }
+            lastSearchAt: { type: string, format: date-time, nullable: true }
+
+    SuggestionResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [NUEVA, INTERESA] }
+        title: { type: string }
+        company: { type: string, nullable: true }
+        location: { type: string, nullable: true }
+        snippet: { type: string, nullable: true, description: 'Texto plano, sin HTML' }
+        salaryText: { type: string, nullable: true, description: 'Tal como lo da la fuente' }
+        postedOn: { type: string, format: date, nullable: true }
+        remote: { type: boolean, description: 'Se ha detectado remoto en el título, la ubicación o el extracto' }
+        source: { type: string, enum: [JOOBLE, FAKE] }
+        publisher: { type: string, nullable: true, description: 'Portal de origen, p. ej. oficinaempleo.com' }
+        link: { type: string, format: uri }
+        matchedSkills: { type: array, items: { type: string } }
+        matchCount: { type: integer, minimum: 0 }
+        offerId: { type: string, format: uuid, nullable: true, description: 'Oferta creada con "Me interesa" (solo en INTERESA)' }
+
+    SuggestionListResponse:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        lastSearchAt: { type: string, format: date-time, nullable: true }
+        suggestions:
+          type: array
+          description: NUEVA e INTERESA, de más a menos coincidencias técnicas; si empatan, la más reciente primero. Nunca incluye DESCARTADA ni FILTRADA
+          items: { $ref: '#/components/schemas/SuggestionResponse' }
+
+    SearchRunResponse:
+      type: object
+      properties:
+        requestsMade: { type: integer, description: 'Peticiones hechas a la fuente (una por puesto)' }
+        offersReceived: { type: integer }
+        newSuggestions: { type: integer, description: 'Ofertas nuevas que han pasado el filtro' }
+        quotaRemaining: { type: integer, description: 'Peticiones que quedan hoy del cupo global' }
+        complete: { type: boolean, description: 'false si el cupo global se agotó antes de buscar todos los puestos' }
+
+    UpdateSuggestionRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [DESCARTADA], description: 'Único cambio que se puede pedir; INTERESA se alcanza con POST /job-search/suggestions/{suggestionId}/offer' }
+
+    ImportSuggestionRequest:
+      type: object
+      required: [rawText]
+      properties:
+        rawText:
+          type: string
+          minLength: 200
+          maxLength: 20000
+          description: Texto completo de la oferta, copiado del enlace. Mismas reglas que CreateOfferRequest.rawText; la sourceUrl es el link de la sugerencia
+
     RegisterRequest:
       type: object
       required: [email, password, fullName]
@@ -1701,7 +1945,7 @@ Respuesta `201 Created` para la oferta del Ejemplo 1 (obligatorios a1–a3: CUMP
 
 ## 5. Historias de Usuario
 
-> El MVP se compone de **5 historias de usuario must-have**, una por funcionalidad. Se documentan las cinco porque cada una es la unidad de alcance del proyecto. Formato: *Como / Quiero / Para*, criterios de aceptación en Gherkin, prioridad (MoSCoW) y estimación en puntos de historia.
+> El MVP se compone de **5 historias de usuario must-have**, una por funcionalidad. Se documentan las cinco porque cada una es la unidad de alcance del proyecto. La HU-06 es **opcional** y posterior al MVP (F6, ver 1.2). Formato: *Como / Quiero / Para*, criterios de aceptación en Gherkin, prioridad (MoSCoW) y estimación en puntos de historia.
 
 ### Historia de Usuario 1 — HU-01: Crear mi perfil a partir del CV
 
@@ -1855,6 +2099,108 @@ Escenario: Seguimiento vencido
 
 **Reglas de transición:** solo se avanza al estado siguiente (`GUARDADA → ENVIADA → ENTREVISTA → OFERTA`); desde cualquier estado distinto de `DESCARTADA` se puede pasar a `DESCARTADA` (incluida `OFERTA`, si el candidato rechaza la oferta); `DESCARTADA → GUARDADA` permite reabrir. No se puede retroceder ni saltar estados. Dentro de la misma columna se puede reordenar libremente.
 
+### Historia de Usuario 6 (opcional) — HU-06: Recibir ofertas que encajan con mi perfil
+
+**Como** candidato,
+**quiero** que la aplicación busque cada día ofertas de mis puestos en mi ciudad y descarte las que no encajan,
+**para** encontrar ofertas interesantes sin repetir la misma búsqueda a mano todos los días.
+
+- **Prioridad:** Could · **Estimación:** 13 SP · **Funcionalidad:** F6 (opcional, desactivada por defecto)
+
+**Criterios de aceptación**
+
+```gherkin
+Escenario: Desactivada por defecto
+  Dado que nunca he activado la búsqueda automática
+  Entonces no se hace ninguna búsqueda para mí ni se gasta ninguna petición
+  Y "Nueva oferta" funciona igual que siempre
+
+Escenario: Activar la búsqueda
+  Dado que tengo perfil
+  Cuando abro "Ofertas para ti" y activo el interruptor
+  Entonces veo de 1 a 3 puestos propuestos a partir de mi perfil, que puedo editar
+  Y elijo ciudad, radio en km (0, 4, 8, 16, 26, 40 u 80) y si acepto ofertas en remoto
+  Y al guardar, la búsqueda queda activada
+
+Escenario: Activar sin perfil
+  Dado que no tengo perfil
+  Cuando intento activar la búsqueda
+  Entonces veo un aviso que me lleva a crear mi perfil y la búsqueda sigue desactivada
+
+Escenario: Búsqueda diaria
+  Dado que tengo la búsqueda activada
+  Cuando son las 8:00 (Europe/Madrid)
+  Entonces se buscan ofertas para todos mis puestos, una petición por puesto
+
+Escenario: Recuperación al arrancar
+  Dado que el backend estaba parado a las 8:00
+  Cuando arranca después de las 8:00 y hoy no se ha completado mi búsqueda
+  Entonces la búsqueda se hace al arrancar
+
+Escenario: Buscar ahora
+  Cuando pulso "Buscar ahora"
+  Entonces se hace la búsqueda en el momento y veo cuántas ofertas nuevas hay
+  Y si ya la he usado 2 veces en las últimas 24 horas, veo cuándo puedo volver a usarla
+
+Escenario: Cupo global agotado
+  Dado que hoy ya se han hecho 20 peticiones a la fuente entre todos los usuarios
+  Cuando pulso "Buscar ahora"
+  Entonces veo que hoy no se puede buscar más y no se llama a la fuente
+  Y en la siguiente búsqueda diaria van primero los usuarios que se quedaron sin buscar
+
+Escenario: Filtro de ofertas
+  Cuando llega una oferta nueva para mí
+  Entonces no aparece en "Ofertas para ti" si cumple alguna de estas condiciones:
+       tiene más de 30 días,
+       es en remoto y no acepto remoto,
+       su título indica un nivel senior, lead o arquitecto y mi perfil tiene menos de 5 años de experiencia,
+       no menciona ninguna tecnología de mi perfil,
+       o es la misma que otra que ya tengo (mismo título, empresa y ubicación)
+  Y se guarda con su motivo, oculta, por si deja de cumplirse al cambiar mis preferencias o mi perfil
+
+Escenario: Ofertas ya vistas
+  Dado que una oferta ya ha llegado en una búsqueda anterior, haya pasado o no el filtro
+  Cuando vuelve a llegar
+  Entonces se ignora
+
+Escenario: Cambio de preferencias o de perfil
+  Dado que tengo ofertas guardadas, unas visibles (NUEVA) y otras ocultas por el filtro (FILTRADA)
+  Cuando guardo un cambio en mis preferencias o en mi perfil
+  Entonces se vuelven a filtrar todas con los criterios nuevos, sin hacer ninguna petición a la fuente
+  Y las ocultas que ahora pasan el filtro aparecen en "Ofertas para ti"
+  Y las visibles que ya no lo pasan se ocultan, con su motivo
+  Y se actualizan las coincidencias técnicas y el orden de la lista
+  Y las que ya importé con "Me interesa" o descarté no cambian
+
+Escenario: Ofertas para ti
+  Cuando abro "Ofertas para ti"
+  Entonces veo las ofertas ordenadas de más a menos coincidencias técnicas, con las más recientes primero si empatan
+  Y cada una muestra "Coincide: Java, Spring Boot" y no una puntuación de encaje
+  Y veo el aviso de que las ofertas vienen de agregadores y no cubren todo el mercado
+
+Escenario: Me interesa
+  Cuando pulso "Me interesa", abro el enlace y pego el texto completo (entre 200 y 20.000 caracteres)
+  Entonces se crea la oferta con el flujo de la HU-02 y veo su detalle, listo para el análisis de encaje,
+       la carta y el tablero
+  Y la sugerencia enlaza con esa oferta, así que no se puede importar dos veces
+
+Escenario: Descartar
+  Cuando pulso "Descartar" en una oferta
+  Entonces desaparece de la lista y no vuelve a salir, aunque la fuente la envíe con otro identificador
+```
+
+**Reglas del filtro** (Java puro, sin IA; se aplican en este orden y se guarda el primer motivo que se cumpla):
+
+1. **ANTIGUA:** `posted_on` es anterior a hoy menos 30 días. Si la fuente no da fecha, no se filtra por este motivo.
+2. **REMOTA:** solo si el usuario no acepta remoto. Se detecta con las palabras "remoto/a", "remotos/as", "teletrabajo" o "remote" en el título, la ubicación o el extracto, como palabra completa y sin distinguir mayúsculas ni tildes. "Híbrido" no cuenta como remoto, pero "Hybrid/Remote" sí, porque contiene "Remote".
+3. **NIVEL_SENIOR:** solo si el perfil tiene menos de 5 años de experiencia (o no indica los años). Palabras "senior", "sr", "lead", "líder", "arquitecto/a" o "architect" **en el título**; en el extracto no, porque aparecen al describir el equipo o las tareas.
+4. **SIN_COINCIDENCIAS:** ninguna habilidad del perfil aparece en el título ni en el extracto. Se busca cada habilidad como palabra completa, sin distinguir mayúsculas ni tildes (con los signos propios de la tecnología: "C#", ".NET", "Node.js").
+5. **DUPLICADA:** el usuario ya tiene una sugerencia en NUEVA, INTERESA o DESCARTADA con el mismo título, empresa y ubicación normalizados.
+
+**Volver a filtrar.** Al guardar las preferencias o el perfil se aplican estas mismas reglas a las sugerencias del usuario en NUEVA y FILTRADA, con los datos ya guardados en `external_offers`: no se llama a la fuente ni a la IA, no se gasta cupo y no cambia la fecha de la última búsqueda. La antigüedad se mide con la fecha de ese momento. DUPLICADA se comprueba al final, cuando ya se sabe qué ofertas pasan las demás reglas: si varias comparten título, empresa y ubicación, queda visible la que se guardó primero, salvo que el usuario ya tenga una en INTERESA o DESCARTADA. Los puestos, la ciudad y el radio no son reglas del filtro: solo se usan al pedir ofertas a la fuente, así que cambiarlos afecta a la siguiente búsqueda y no oculta las ofertas ya guardadas.
+
+**Notas:** la búsqueda automática nunca llama a la IA (ver el motivo en 1.2); "Me interesa" sí, con el cupo de 30/h de siempre. El backend nunca descarga el enlace de la oferta. Los resultados de la prueba con la API real están en JP-DOC-03 (sección 6).
+
 ---
 
 ## 6. Tickets de Trabajo
@@ -1884,6 +2230,19 @@ Los 18 tickets del MVP están hechos y fusionados en `main`; JP-OPS-02 es poster
 | JP-OPS-01 | DevOps | Docker Compose y pipeline de CI en GitHub Actions | — | 3 | ✅ Hecho (PR #7); el deploy opcional, fuera de alcance |
 | JP-AI-01 | Tests | Validación con el LLM real (`@Tag("llm-live")`, fuera de la CI) | HU-02, HU-03 | 2 | ✅ Hecho (PR #14) |
 | JP-OPS-02 | DevOps | CI ligera: menos minutos de GitHub Actions, Dependabot mensual y cambio de repositorio (ver 2.4) | — | 1 | ✅ Hecho ([PR en este repositorio](https://github.com/AndresAvella16/jobpilot/pulls?q=is%3Apr+head%3Achore%2FJP-OPS-02-ci-ligera)) |
+
+**Backlog de F6 · Búsqueda automática de ofertas (opcional, posterior al MVP)**
+
+| ID | Tipo | Título | HU | SP | Estado |
+|---|---|---|---|---|---|
+| JP-DOC-03 | Documentación | Especificación de la búsqueda automática de ofertas | HU-06 | 1 | 📝 En revisión |
+| JP-DB-02 | Base de datos | `V4__job_search.sql` y entidades de la búsqueda | HU-06 | 2 | ⏳ Pendiente |
+| JP-BE-09 | Backend | Puerto `JobSource`, adaptador de Jooble, `FakeJobSource` y cupo diario | HU-06 | 3 | ⏳ Pendiente |
+| JP-BE-10 | Backend | Preferencias, filtro, búsqueda diaria y API de sugerencias | HU-06 | 5 | ⏳ Pendiente |
+| JP-FE-07 | Frontend | Página "Ofertas para ti" y preferencias de búsqueda | HU-06 | 5 | ⏳ Pendiente |
+| JP-QA-02 | Tests | E2E de la búsqueda automática con `FakeJobSource` | HU-06 | 2 | ⏳ Pendiente |
+
+Orden: JP-DOC-03 → JP-DB-02 → JP-BE-09 → JP-BE-10 → JP-FE-07 → JP-QA-02. Se detallan en [Tickets de F6](#tickets-de-f6-opcional-búsqueda-automática-de-ofertas).
 
 A continuación se detallan los tres tickets representativos que pide la plantilla: uno de base de datos, uno de backend y uno de frontend.
 
@@ -2030,6 +2389,153 @@ Crear la página `/tablero`, con las candidaturas del usuario en 5 columnas y la
 
 **Revisión manual (hecha el 10/11/2026, con `docker compose up --build`):** ✅ guardar en el tablero desde el detalle · ✅ arrastrar con el ratón y que el cambio se mantenga tras F5 · ✅ movimiento prohibido bloqueado sin ninguna petición en Network · ✅ reordenar con `PATCH /applications/{id}` · ✅ mover solo con el teclado · ✅ panel lateral · ✅ vista móvil con pestañas y "Mover a…" · ✅ Lighthouse Accessibility ≥ 90. Captura en 1.3.
 
+### Tickets de F6 (opcional): búsqueda automática de ofertas
+
+#### JP-DOC-03 — Especificación de la búsqueda automática de ofertas
+
+**Tipo:** Documentación · **Estimación:** 1 SP · **Historia:** HU-06 · **Estado:** 📝 En revisión
+
+**Alcance:** documentar F6 (1.2, 2.x, 3, 4, HU-06, tickets y 8), las variables vacías en `.env.example` y las reglas de `CLAUDE.md`. Sin código de producción.
+
+**Prueba con la API real** (17/12/2026, 2 peticiones con `keywords` "desarrollador java" y `location` "Sevilla", páginas 1 y 2):
+
+| Dato | Resultado | Consecuencia en el diseño |
+|---|---|---|
+| Campos de cada oferta | `id`, `title`, `company`, `location`, `snippet`, `salary`, `type`, `source`, `link`, `updated` | Se guardan todos menos `type` (vacío o "Completa") |
+| Ofertas | `totalCount` 40; 30 en la página 1 y 9 en la 2 | 1 página por puesto: 30 ofertas con 1 petición |
+| Extracto | 275–325 caracteres (media 304), con HTML y cortado | Insuficiente para la IA: solo filtro en Java |
+| Remoto | 11 de 39 (10 en el título, 1 solo en el extracto, ninguna en la ubicación) | Se mira en los tres campos |
+| Antigüedad | 16 de 39 con más de 30 días (hasta 100) | Filtro de 30 días |
+| Empresa | 25 de 39 son "Jobleads" | La segunda deduplicación incluye la ubicación |
+| Repetidas | Un mismo título ("Programador/a Cobol Junior con francés") con dos `id` distintos | Hace falta la segunda deduplicación |
+| `id` | Entero de 64 bits con signo, a veces negativo | Se guarda como texto |
+
+**Fuentes descartadas:** Adzuna (de pago) e InfoJobs (registro de aplicaciones cerrado). Careerjet es una posible fuente futura, detrás del mismo puerto `JobSource`.
+
+#### JP-DB-02 — `V4__job_search.sql` y entidades de la búsqueda
+
+**Tipo:** Base de datos · **Estimación:** 2 SP · **Dependencias:** JP-DOC-03
+
+**Alcance**
+
+1. `V4__job_search.sql` con `job_search_preferences`, `external_offers`, `offer_suggestions` y `job_source_daily_usage`, con las restricciones e índices de 3.2.
+2. Entidades JPA en `jobsearch/domain/` y repositorios en `jobsearch/repository/`, con `ddl-auto=validate` en verde.
+3. `R__demo_data.sql`: el usuario demo, con la búsqueda **desactivada** (sin fila de preferencias).
+
+**Criterios de aceptación**
+
+- [ ] La migración se aplica sobre una BD con V1–V3 y datos, sin cambiar ninguna tabla existente.
+- [ ] Falla por restricción: activar sin puestos o sin ciudad, 4 puestos, un radio de 10 km, una FILTRADA sin motivo, un motivo en una NUEVA y una `job_offer_id` de otro usuario.
+- [ ] El índice parcial impide dos sugerencias visibles con la misma `dedup_key`, pero admite varias FILTRADA.
+- [ ] Borrar un usuario borra sus preferencias y sugerencias, y deja `external_offers`.
+
+**Tests:** casos nuevos en `SchemaMigrationIT`, `ConstraintsIT` y `CascadeDeleteIT`.
+
+#### JP-BE-09 — Puerto `JobSource`, adaptador de Jooble, `FakeJobSource` y cupo diario
+
+**Tipo:** Backend · **Estimación:** 3 SP · **Dependencias:** JP-DB-02
+
+**Alcance**
+
+1. `JobSource` (interfaz): `search(JobQuery)` → `List<ExternalJob>`, con `JobQuery(keyword, city, radiusKm)`. Los DTO de Jooble no salen de su adaptador.
+2. `JoobleJobSource` (`JOB_SOURCE_MODE=jooble`) con `RestClient`: `POST {base-url}{key}` con `keywords`, `location` y `radius`, tiempo máximo de 10 s y 1 página. Limpia el HTML, recorta los textos y convierte `updated` en fecha. Antes de implementarlo, confirmar en la documentación de Jooble los valores de `radius`.
+3. `FakeJobSource` (cualquier otro valor de `JOB_SOURCE_MODE`, también vacío): ofertas de ejemplo de Sevilla con empresas ficticias desde `fake-job-source/sevilla.json`, con fechas relativas a hoy y al menos un caso de cada motivo de filtrado.
+4. `RemoteDetector` (Java puro), que se calcula al recibir la oferta.
+5. Cupo diario: reserva atómica en `job_source_daily_usage` antes de cada petición (ver 3.2).
+6. Configuración `jobpilot.job-search.*` (ver abajo) y variables `JOB_SOURCE_MODE` y `JOOBLE_API_KEY` en `docker-compose.yml`.
+
+```yaml
+jobpilot:
+  job-search:
+    source-mode: ${JOB_SOURCE_MODE:}       # solo "jooble" activa Jooble; vacío o cualquier otro valor = fake
+    scheduler-enabled: true                # false en los tests de integración
+    cron: "0 0 8 * * *"
+    zone: Europe/Madrid
+    daily-request-limit: 20                # tope global; en e2e se sube (solo usa la fuente fake)
+    manual-runs-per-day: 2                 # "Buscar ahora", por usuario cada 24 h
+    max-offer-age-days: 30
+    senior-min-years: 5
+    jooble:
+      base-url: https://es.jooble.org/api/
+      api-key: ${JOOBLE_API_KEY:}          # obligatoria con jooble: sin ella la app no arranca
+      timeout: 10s
+```
+
+`${JOB_SOURCE_MODE:fake}` no serviría: Spring solo usa el valor por defecto si la variable no existe, no si está vacía, y `.env.example` la trae vacía.
+
+**Criterios de aceptación**
+
+- [ ] Con `JOB_SOURCE_MODE` vacío se usa `FakeJobSource` y no hay ninguna llamada externa. Con `jooble` y sin clave, la app no arranca y el mensaje no incluye la clave.
+- [ ] Una respuesta con HTML, `id` negativo y salario vacío se convierte bien a `ExternalJob`.
+- [ ] Un 4xx, un 5xx, un *timeout* o un JSON no válido lanzan `JobSourceUnavailableException` sin la excepción original, y la clave no aparece en el mensaje ni en los logs.
+- [ ] La petición 21 del día no se hace, aunque dos búsquedas lleguen a la vez, y el contador empieza de cero a las 0:00 de Madrid.
+
+**Tests:** `JoobleJobSourceTest` (`MockRestServiceServer`, con una respuesta inventada con la forma de la real), `JoobleKeyLeakTest` (`OutputCaptureExtension`), `RemoteDetectorTest`, `JobSourceConfigTest` y `JobSourceQuotaIT` (Testcontainers, con concurrencia y `Clock` fijo).
+
+#### JP-BE-10 — Preferencias, filtro, búsqueda diaria y API de sugerencias
+
+**Tipo:** Backend · **Estimación:** 5 SP · **Dependencias:** JP-BE-09, JP-BE-04 (perfil), JP-BE-05 (ofertas)
+
+**Alcance**
+
+1. Los 6 endpoints `/job-search/**` de la sección 4, con sus errores.
+2. Lógica en Java puro (`jobsearch/domain/`): `KeywordSuggester` (titular y puestos del perfil), `SkillMatcher`, `SeniorityDetector`, `DedupKey` y `OfferFilter`, con las reglas de la HU-06.
+3. `JobSearchService`: para cada puesto, reserva cupo, llama a la fuente **fuera de transacciones** y guarda cada respuesta en una transacción corta (`ON CONFLICT DO NOTHING` en las dos deduplicaciones).
+4. `JobSearchScheduler`: `@Scheduled` a las 8:00 y recuperación al arrancar (`ApplicationReadyEvent`), con el mismo método: usuarios activados sin búsqueda completa hoy, primero los que llevan más tiempo sin ella. Un fallo con un usuario no detiene a los demás.
+5. "Me interesa": crea la oferta con el servicio de `offer` y enlaza la sugerencia en la misma transacción corta, antes de llamar a la IA. "Descartar": `PATCH` a DESCARTADA.
+6. Límite de "Buscar ahora" con Bucket4j (2 por usuario cada 24 h).
+7. `SuggestionRefilterService`: al guardar las preferencias o el perfil, vuelve a aplicar `OfferFilter` a las sugerencias NUEVA y FILTRADA del usuario, en la misma transacción que el guardado y sin llamar a `JobSource` ni a la IA. `profile` no depende de `jobsearch`: publica un evento de Spring (`ProfileSavedEvent`) que `jobsearch` escucha de forma síncrona. Primero se ocultan las que dejan de pasar y después se muestran las nuevas, para respetar el índice único parcial de `dedup_key`.
+
+**Criterios de aceptación**
+
+- [ ] Los escenarios de backend de la HU-06. Un usuario desactivado no gasta ninguna petición.
+- [ ] Una segunda búsqueda con la misma respuesta no crea sugerencias.
+- [ ] Al aceptar remoto, las FILTRADA por REMOTA que cumplen el resto pasan a NUEVA; al dejar de aceptarlo, las NUEVA remotas pasan a FILTRADA (REMOTA).
+- [ ] Al cambiar las habilidades o los años de experiencia del perfil, se recalculan el estado, el motivo, `matched_skills` y `match_count` de las NUEVA y FILTRADA.
+- [ ] Volver a filtrar no llama a `JobSource`, no cambia `job_source_daily_usage` ni `last_search_at`, no toca INTERESA ni DESCARTADA ni las sugerencias de otros usuarios, y nunca deja visibles dos ofertas con la misma `dedup_key`.
+- [ ] La misma oferta con otro `id` queda como FILTRADA (DUPLICADA), también si la primera estaba DESCARTADA.
+- [ ] Dos "Me interesa" simultáneos crean una sola oferta; el segundo recibe 409 con el `offerId`.
+- [ ] Una sugerencia de otro usuario, o FILTRADA, da 404 en todos los endpoints.
+- [ ] Si la IA falla en "Me interesa", la oferta queda FALLIDA y la sugerencia en INTERESA, con su enlace.
+
+**Tests:** `OfferFilterTest`, `SkillMatcherTest`, `SeniorityDetectorTest`, `DedupKeyTest` y `KeywordSuggesterTest` (unitarios); `JobSearchControllerIT`, `JobSearchServiceIT`, `SuggestionRefilterIT` y `JobSearchSchedulerIT` (Testcontainers, `FakeJobSource` o un mock de `JobSource`, `Clock` fijo).
+
+#### JP-FE-07 — Página "Ofertas para ti" y preferencias de búsqueda
+
+**Tipo:** Frontend · **Estimación:** 5 SP · **Dependencias:** JP-BE-10
+
+**Alcance**
+
+1. Ruta protegida `/ofertas-para-ti` (con `lazy`) y enlace en el menú, en `features/jobsearch/`.
+2. Interruptor y formulario de preferencias (React Hook Form + Zod): 1–3 puestos editables, ciudad, radio y "Acepto remoto". Con `profile-required`, aviso con enlace a `/perfil`.
+3. Lista de sugerencias: título, empresa, ubicación, fecha, salario, portal, extracto, etiqueta "Remoto" y "Coincide: …". Sin porcentaje, para no confundirla con la puntuación de encaje.
+4. "Buscar ahora" con estado de carga, resultado y los errores 429, 502 y 503.
+5. Diálogo "Me interesa": enlace a la oferta (`target="_blank"`, `rel="noopener noreferrer"`), área de texto con contador (200–20.000) y, al terminar, el detalle de la oferta. Con `suggestion-already-imported` se abre la oferta que ya existe.
+6. "Descartar": quita la oferta de la lista al momento y la repone si falla. Al guardar las preferencias o el perfil, se vuelve a pedir la lista de sugerencias.
+7. Aviso fijo: *"Estas ofertas vienen de agregadores (Jooble) y no cubren todo el mercado."*
+
+**Criterios de aceptación**
+
+- [ ] Los escenarios de pantalla de la HU-06, incluido el estado desactivado (solo el interruptor y una explicación) y la lista vacía.
+- [ ] El extracto se pinta como texto, nunca como HTML.
+- [ ] Todo se puede usar con el teclado: el diálogo atrapa el foco y lo devuelve al cerrarse. Lleva `data-testid`.
+
+**Tests:** `JobSearchPreferencesForm.test.tsx`, `SuggestionList.test.tsx` e `ImportSuggestionDialog.test.tsx` (Vitest + React Testing Library + MSW).
+
+#### JP-QA-02 — E2E de la búsqueda automática con `FakeJobSource`
+
+**Tipo:** Tests · **Estimación:** 2 SP · **Dependencias:** JP-FE-07
+
+**Alcance**
+
+1. `JobSearchE2ETest`: cuenta nueva con perfil → activar la búsqueda con los puestos propuestos → "Buscar ahora" → la primera oferta es la de más coincidencias y no aparece ninguna filtrada → descartar una (sigue sin salir al recargar) → "Me interesa" en otra → pegar el texto → detalle de la oferta con sus requisitos → calcular el encaje.
+2. `docker-compose.e2e.yml` fija `JOB_SOURCE_MODE=fake`, la CI lo comprueba igual que `LLM_MODE`, y `application-e2e.yml` sube el tope diario.
+
+**Criterios de aceptación**
+
+- [ ] La suite pasa en la CI sin ninguna clave y sin llamadas externas.
+- [ ] Los E2E existentes siguen en verde sin cambios.
+
 ---
 
 ## 7. Pull Requests
@@ -2094,9 +2600,20 @@ Cada ticket se desarrolla en su propia rama y se fusiona en `main` con una PR **
 
 - **Should-have S1 (preparación de entrevista) y S2 (recordatorios por email):** no se han implementado. Eran deseables, fuera del alcance obligatorio (ver 1.2).
 - **Despliegue público:** es opcional en el máster y no se ha hecho. La evidencia de funcionamiento es el vídeo (ver 0.4) y el repositorio con credenciales de prueba y pasos de verificación (ver 1.4). El diseño previsto está en 2.4.
-- **Decisiones explícitas de producto:** ni scraping de portales de empleo ni envío automático de candidaturas (ver 1.2).
+- **Búsqueda automática de ofertas (F6, HU-06):** es opcional y posterior al MVP. Está especificada (JP-DOC-03), pero no implementada; sus tickets están en la sección 6.
+- **Decisiones explícitas de producto:** ni scraping de portales de empleo ni envío automático de candidaturas (ver 1.2). Usar la API oficial de Jooble (F6) **no es scraping**: es un servicio pensado para eso, con clave propia y límite de peticiones; el backend no descarga páginas de ningún portal y el texto completo de la oferta lo sigue pegando el usuario.
 
 ### 8.2. Deuda técnica conocida
+
+De la especificación de F6 (JP-DOC-03), que habrá que asumir cuando se implemente:
+
+- **Cobertura y calidad de la fuente.** Jooble es un agregador: no tiene todas las ofertas, su extracto ronda los 300 caracteres y la empresa suele ser un revendedor ("Jobleads"). Por eso el filtro puede descartar ofertas buenas cuyo extracto no menciona ninguna tecnología del perfil, y la segunda deduplicación no reconoce una oferta repetida si cambia el título.
+- **Cambiar de ciudad o de puestos no oculta las ofertas ya guardadas.** Al cambiar las preferencias o el perfil se vuelven a filtrar las ofertas guardadas, pero la ciudad, el radio y los puestos no son reglas del filtro: las ofertas de la búsqueda anterior siguen en la lista hasta que el usuario las descarta o un nuevo filtrado las oculta por antiguas.
+- **Una sola instancia.** `@Scheduled` se ejecutaría en cada instancia del backend. El cupo diario y las deduplicaciones están en la BD y lo aguantan, pero se repetirían búsquedas. El límite de "Buscar ahora" está en memoria, como los demás.
+- **Pocos usuarios.** Con 20 peticiones al día y hasta 3 puestos por usuario, la búsqueda diaria da para unos 6 usuarios; los demás esperan al día siguiente.
+- **`external_offers` no se limpia.** El catálogo crece sin límite; bastaría con borrar las ofertas antiguas sin sugerencias visibles.
+
+Del MVP:
 
 - **`save()` de Spring Data hace `merge` en las entidades nuevas.** Los UUID se asignan en el constructor, así que Spring Data no distingue una entidad nueva de una existente y ejecuta un `SELECT` antes de cada `INSERT`. Funciona, pero cuesta una consulta de más. Se resolverá con una clase base que implemente `Persistable` (JP-DB-01).
 - **JWT en `localStorage` (JP-FE-01).** La sesión (token, `expiresAt` y datos del usuario) se guarda en `localStorage` para que aguante las recargas y sirva en todas las pestañas, pero un XSS podría leer el token. Mitigaciones actuales: el token caduca a los 60 min (el frontend lo descarta al llegar a `expiresAt` y ante cualquier `401`), React escapa el contenido que pinta, no se usa `dangerouslySetInnerHTML` y nginx envía una CSP con `script-src 'self'` estricto (JP-OPS-01, ver 2.5). El Markdown que genera la IA no hay que sanearlo **por diseño** (JP-FE-05): el frontend lo edita y lo muestra como texto en un `<textarea>`, sin convertirlo nunca a HTML (lo comprueba `DocumentsPanel.test.tsx`); el único sitio donde se convierte es el PDF del backend, que ya lo trata como no fiable (ver 2.5).
