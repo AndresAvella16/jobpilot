@@ -1,5 +1,6 @@
 package com.jobpilot.db;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -346,6 +347,283 @@ class ConstraintsIT {
             UUID user = rows.user();
             UUID application = rows.application(user, rows.offer(user));
             assertViolates("ck_status_history_to_status", () -> rows.history(application, "GUARDADA", "ARCHIVADA"));
+        }
+    }
+
+    /** JP-DB-02: preferencias de la búsqueda automática. */
+    @Nested
+    class JobSearchPreferences {
+
+        private void insertPreferences(boolean enabled, String keywordsJson, String city, int radiusKm) {
+            jdbc.update("""
+                    INSERT INTO job_search_preferences (user_id, enabled, keywords, city, radius_km)
+                    VALUES (?, ?, ?::jsonb, ?, ?)""", rows.user(), enabled, keywordsJson, city, radiusKm);
+        }
+
+        @Test
+        void porDefectoEstaDesactivadaSinPuestosYCon26Km() {
+            UUID user = rows.user();
+            jdbc.update("INSERT INTO job_search_preferences (user_id) VALUES (?)", user);
+
+            assertThat(jdbc.queryForMap("""
+                    SELECT enabled, keywords::text AS keywords, radius_km, accepts_remote
+                    FROM job_search_preferences WHERE user_id = ?""", user))
+                    .containsEntry("enabled", false)
+                    .containsEntry("keywords", "[]")
+                    .containsEntry("radius_km", 26)
+                    .containsEntry("accepts_remote", false);
+        }
+
+        @Test
+        void rechazaActivarSinPuestos() {
+            assertViolates("ck_job_search_preferences_enabled_keywords",
+                    () -> insertPreferences(true, "[]", "Sevilla", 26));
+        }
+
+        @Test
+        void rechazaActivarSinCiudad() {
+            assertViolates("ck_job_search_preferences_enabled_city",
+                    () -> insertPreferences(true, "[\"Java\"]", null, 26));
+        }
+
+        @Test
+        void aceptaActivarConTresPuestosYCiudad() {
+            assertThatCode(() -> insertPreferences(true, "[\"Java\", \"Full Stack\", \"Backend\"]", "Sevilla", 26))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        void rechazaCuatroPuestos() {
+            assertViolates("ck_job_search_preferences_keywords",
+                    () -> insertPreferences(false, "[\"a1\", \"b2\", \"c3\", \"d4\"]", null, 26));
+        }
+
+        /** Sin el CASE de la migración, jsonb_array_length fallaría con un error que no es de restricción. */
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void rechazaPuestosQueNoSonUnArray(boolean enabled) {
+            assertViolates("ck_job_search_preferences_",
+                    () -> insertPreferences(enabled, "{\"puesto\": \"Java\"}", "Sevilla", 26));
+        }
+
+        @Test
+        void rechazaUnRadioDe10Km() {
+            assertViolates("ck_job_search_preferences_radius_km", () -> insertPreferences(false, "[]", null, 10));
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = {0, 4, 8, 16, 26, 40, 80})
+        void aceptaLosRadiosDeLaFuente(int radiusKm) {
+            assertThatCode(() -> insertPreferences(false, "[]", null, radiusKm)).doesNotThrowAnyException();
+        }
+    }
+
+    /** JP-DB-02: catálogo de ofertas externas y cupo diario. */
+    @Nested
+    class ExternalOffers {
+
+        @Test
+        void rechazaLaMismaOfertaDeLaFuenteDosVeces() {
+            rows.externalOffer("-123");
+            assertViolates("uq_external_offers_source_external_id", () -> rows.externalOffer("-123"));
+        }
+
+        @Test
+        void rechazaUnaFuenteNoValida() {
+            UUID offer = rows.externalOffer();
+            assertViolates("ck_external_offers_source",
+                    () -> jdbc.update("UPDATE external_offers SET source = 'ADZUNA' WHERE id = ?", offer));
+        }
+
+        @Test
+        void rechazaUnExtractoDeMasDe1000Caracteres() {
+            UUID offer = rows.externalOffer();
+            assertThatCode(() -> jdbc.update("UPDATE external_offers SET snippet = ? WHERE id = ?",
+                    "x".repeat(1000), offer)).doesNotThrowAnyException();
+            assertViolates("ck_external_offers_snippet_length", () -> jdbc.update(
+                    "UPDATE external_offers SET snippet = ? WHERE id = ?", "x".repeat(1001), offer));
+        }
+
+        @Test
+        void rechazaUnContadorDeCupoNegativo() {
+            assertViolates("ck_job_source_daily_usage_requests_count", () -> jdbc.update("""
+                    INSERT INTO job_source_daily_usage (source, usage_date, requests_count)
+                    VALUES ('FAKE', DATE '2026-12-17', -1)"""));
+        }
+
+        @Test
+        void rechazaUnaFuenteNoValidaEnElCupo() {
+            assertViolates("ck_job_source_daily_usage_source", () -> jdbc.update(
+                    "INSERT INTO job_source_daily_usage (source, usage_date) VALUES ('ADZUNA', DATE '2026-12-17')"));
+        }
+
+        @Test
+        void rechazaDosContadoresDeLaMismaFuenteYDia() {
+            String sql = "INSERT INTO job_source_daily_usage (source, usage_date) VALUES ('FAKE', DATE '2026-12-17')";
+            jdbc.update(sql);
+            assertViolates("pk_job_source_daily_usage", () -> jdbc.update(sql));
+        }
+    }
+
+    /** JP-DB-02: sugerencias de cada usuario. */
+    @Nested
+    class OfferSuggestions {
+
+        private static final String KEY = TestRows.DEDUP_KEY;
+
+        @Test
+        void rechazaUnaFiltradaSinMotivo() {
+            assertViolates("ck_offer_suggestions_reason_only_if_filtered",
+                    () -> rows.suggestion(rows.user(), "FILTRADA", null, KEY, null));
+        }
+
+        @Test
+        void rechazaUnMotivoEnUnaNueva() {
+            assertViolates("ck_offer_suggestions_reason_only_if_filtered",
+                    () -> rows.suggestion(rows.user(), "NUEVA", "REMOTA", KEY, null));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"ANTIGUA", "REMOTA", "OTRA_UBICACION", "NIVEL_SENIOR", "SIN_COINCIDENCIAS",
+                "DUPLICADA"})
+        void aceptaLosSeisMotivosDeFiltrado(String reason) {
+            assertThatCode(() -> rows.suggestion(rows.user(), "FILTRADA", reason, KEY, null))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        void rechazaUnMotivoNoValido() {
+            assertViolates("ck_offer_suggestions_filter_reason",
+                    () -> rows.suggestion(rows.user(), "FILTRADA", "OTRO", KEY, null));
+        }
+
+        @Test
+        void rechazaUnEstadoNoValido() {
+            assertViolates("ck_offer_suggestions_status",
+                    () -> rows.suggestion(rows.user(), "VISTA", null, KEY, null));
+        }
+
+        @Test
+        void rechazaUnaOfertaImportadaDeOtroUsuario() {
+            UUID foreignOffer = rows.offer(rows.user());
+            assertViolates("fk_offer_suggestions_job_offer_owner",
+                    () -> rows.suggestion(rows.user(), "INTERESA", null, KEY, foreignOffer));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"INTERESA", "DESCARTADA"})
+        void aceptaUnaOfertaImportadaPropia(String status) {
+            UUID user = rows.user();
+            UUID offer = rows.offer(user);
+            assertThatCode(() -> rows.suggestion(user, status, null, KEY, offer)).doesNotThrowAnyException();
+        }
+
+        @Test
+        void rechazaUnaOfertaImportadaEnUnaNueva() {
+            UUID user = rows.user();
+            UUID offer = rows.offer(user);
+            assertViolates("ck_offer_suggestions_job_offer_status",
+                    () -> rows.suggestion(user, "NUEVA", null, KEY, offer));
+        }
+
+        @Test
+        void rechazaDosSugerenciasConLaMismaOfertaImportada() {
+            UUID user = rows.user();
+            UUID offer = rows.offer(user);
+            rows.suggestion(user, "INTERESA", null, KEY, offer);
+            assertViolates("uq_offer_suggestions_job_offer",
+                    () -> rows.suggestion(user, "INTERESA", null, "b".repeat(64), offer));
+        }
+
+        @Test
+        void borrarLaOfertaImportadaDejaLaSugerenciaEnInteresaSinOferta() {
+            UUID user = rows.user();
+            UUID offer = rows.offer(user);
+            UUID suggestion = rows.suggestion(user, "INTERESA", null, KEY, offer);
+
+            jdbc.update("DELETE FROM job_offers WHERE id = ?", offer);
+
+            assertThat(jdbc.queryForMap("SELECT status, user_id, job_offer_id FROM offer_suggestions WHERE id = ?",
+                    suggestion))
+                    .containsEntry("status", "INTERESA")
+                    .containsEntry("user_id", user)
+                    .containsEntry("job_offer_id", null);
+        }
+
+        @Test
+        void rechazaProcesarDosVecesLaMismaOfertaExternaParaUnUsuario() {
+            UUID user = rows.user();
+            UUID suggestion = rows.suggestion(user, "FILTRADA", "REMOTA", KEY, null);
+            assertViolates("uq_offer_suggestions_user_external_offer", () -> jdbc.update("""
+                    INSERT INTO offer_suggestions (id, user_id, external_offer_id, status, filter_reason, dedup_key,
+                                                   match_count, search_location, search_radius_km)
+                    SELECT ?, user_id, external_offer_id, status, filter_reason, dedup_key, match_count,
+                           search_location, search_radius_km
+                    FROM offer_suggestions WHERE id = ?""", UUID.randomUUID(), suggestion));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"NUEVA", "INTERESA", "DESCARTADA"})
+        void rechazaUnaSegundaSugerenciaVisibleConLaMismaClave(String firstStatus) {
+            UUID user = rows.user();
+            rows.suggestion(user, firstStatus, null, KEY, null);
+            assertViolates("ux_offer_suggestions_user_dedup_key",
+                    () -> rows.suggestion(user, "NUEVA", null, KEY, null));
+        }
+
+        @Test
+        void aceptaVariasFiltradasConLaMismaClaveYLaMismaClaveEnOtroUsuario() {
+            UUID user = rows.user();
+            rows.suggestion(user, "NUEVA", null, KEY, null);
+            assertThatCode(() -> {
+                rows.suggestion(user, "FILTRADA", "DUPLICADA", KEY, null);
+                rows.suggestion(user, "FILTRADA", "DUPLICADA", KEY, null);
+                rows.suggestion(rows.user(), "NUEVA", null, KEY, null);
+            }).doesNotThrowAnyException();
+        }
+
+        /** CHAR(64) rellena con espacios una clave corta: sin el CHECK, se guardaría sin avisar. */
+        @Test
+        void rechazaUnaClaveQueNoEsUnSha256EnHexadecimal() {
+            assertViolates("ck_offer_suggestions_dedup_key_format",
+                    () -> rows.suggestion(rows.user(), "NUEVA", null, "abc", null));
+        }
+
+        @Test
+        void rechazaUnNumeroDeCoincidenciasNegativo() {
+            UUID suggestion = rows.suggestion(rows.user(), "NUEVA", null, KEY, null);
+            assertViolates("ck_offer_suggestions_match_count", () -> jdbc.update(
+                    "UPDATE offer_suggestions SET match_count = -1 WHERE id = ?", suggestion));
+        }
+
+        @Test
+        void rechazaHabilidadesQueNoSonUnArray() {
+            UUID suggestion = rows.suggestion(rows.user(), "NUEVA", null, KEY, null);
+            assertViolates("ck_offer_suggestions_matched_skills_array", () -> jdbc.update(
+                    "UPDATE offer_suggestions SET matched_skills = '{}'::jsonb WHERE id = ?", suggestion));
+        }
+
+        @Test
+        void rechazaUnRadioDeBusquedaDe10Km() {
+            UUID suggestion = rows.suggestion(rows.user(), "NUEVA", null, KEY, null);
+            assertViolates("ck_offer_suggestions_search_radius_km", () -> jdbc.update(
+                    "UPDATE offer_suggestions SET search_radius_km = 10 WHERE id = ?", suggestion));
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = {0, 4, 8, 16, 26, 40, 80})
+        void aceptaLosRadiosDeLaFuente(int radiusKm) {
+            UUID suggestion = rows.suggestion(rows.user(), "NUEVA", null, KEY, null);
+            assertThatCode(() -> jdbc.update("UPDATE offer_suggestions SET search_radius_km = ? WHERE id = ?",
+                    radiusKm, suggestion)).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"search_location", "search_radius_km"})
+        void laCiudadYElRadioDeLaBusquedaSonObligatorios(String column) {
+            UUID suggestion = rows.suggestion(rows.user(), "NUEVA", null, KEY, null);
+            assertViolates("null value in column \"" + column + "\"", () -> jdbc.update(
+                    "UPDATE offer_suggestions SET " + column + " = NULL WHERE id = ?", suggestion));
         }
     }
 }

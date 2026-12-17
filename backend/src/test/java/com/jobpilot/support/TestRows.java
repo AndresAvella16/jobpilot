@@ -15,6 +15,9 @@ public final class TestRows {
     /** Sugerencias de un análisis: entre 3 y 5, como exige {@code ck_match_analyses_suggestions_count}. */
     public static final String VALID_SUGGESTIONS = "[\"Sugerencia 1\", \"Sugerencia 2\", \"Sugerencia 3\"]";
 
+    /** Clave de deduplicación con el formato que exige {@code ck_offer_suggestions_dedup_key_format}. */
+    public static final String DEDUP_KEY = "a".repeat(64);
+
     private final JdbcTemplate jdbc;
 
     public TestRows(JdbcTemplate jdbc) {
@@ -111,5 +114,51 @@ public final class TestRows {
                 INSERT INTO application_status_history (id, application_id, from_status, to_status)
                 VALUES (?, ?, ?, ?)""", id, applicationId, from, to);
         return id;
+    }
+
+    /** Preferencias de búsqueda activadas y válidas. La clave primaria es el propio usuario. */
+    public void searchPreferences(UUID userId) {
+        jdbc.update("""
+                INSERT INTO job_search_preferences (user_id, enabled, keywords, city)
+                VALUES (?, true, '["Desarrollador Java"]'::jsonb, 'Sevilla')""", userId);
+    }
+
+    public UUID externalOffer(String externalId) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO external_offers (id, source, external_id, title, link, remote_detected)
+                VALUES (?, 'FAKE', ?, 'Desarrollador Java', 'https://example.com/oferta', false)""", id, externalId);
+        return id;
+    }
+
+    public UUID externalOffer() {
+        return externalOffer(UUID.randomUUID().toString());
+    }
+
+    /** Sugerencia de una oferta externa nueva, buscada en Sevilla con 26 km de radio. */
+    public UUID suggestion(UUID userId, String status, String filterReason, String dedupKey, UUID jobOfferId) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO offer_suggestions (id, user_id, external_offer_id, status, filter_reason, dedup_key,
+                                               match_count, search_location, search_radius_km, job_offer_id)
+                VALUES (?, ?, ?, ?, ?, ?, 0, 'Sevilla', 26, ?)""",
+                id, userId, externalOffer(), status, filterReason, dedupKey, jobOfferId);
+        return id;
+    }
+
+    /** Usuario nuevo con exactamente una fila en cada una de las 11 tablas del MVP (V1–V3). */
+    public UUID userWithAllMvpData() {
+        UUID user = user();
+        UUID profile = profile(user);
+        skill(profile, "Java");
+        experience(profile);
+        UUID offer = offer(user);
+        UUID requirement = requirement(offer);
+        UUID analysis = analysis(offer, profile);
+        requirementMatch(analysis, requirement, offer);
+        document(offer);
+        UUID application = application(user, offer);
+        history(application, null, "GUARDADA");
+        return user;
     }
 }

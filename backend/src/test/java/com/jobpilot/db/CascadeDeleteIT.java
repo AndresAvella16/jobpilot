@@ -25,7 +25,7 @@ class CascadeDeleteIT {
     private static final List<String> TABLES = List.of(
             "users", "profiles", "profile_skills", "experiences", "job_offers", "offer_requirements",
             "match_analyses", "requirement_matches", "generated_documents", "applications",
-            "application_status_history");
+            "application_status_history", "job_search_preferences", "offer_suggestions");
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -50,20 +50,32 @@ class CascadeDeleteIT {
                 .isEqualTo(before.get(table) + 1));
     }
 
-    /** Crea exactamente una fila en cada una de las 11 tablas para un usuario nuevo. */
-    private static UUID createUserWithAllData(TestRows rows) {
-        UUID user = rows.user();
-        UUID profile = rows.profile(user);
-        rows.skill(profile, "Java");
-        rows.experience(profile);
-        UUID offer = rows.offer(user);
-        UUID requirement = rows.requirement(offer);
-        UUID analysis = rows.analysis(offer, profile);
-        rows.requirementMatch(analysis, requirement, offer);
-        rows.document(offer);
-        UUID application = rows.application(user, offer);
-        rows.history(application, null, "GUARDADA");
+    /** JP-DB-02: el catálogo de ofertas externas es común a todos los usuarios y no se borra con ninguno. */
+    @Test
+    void borrarUnUsuarioConservaElCatalogoDeOfertasExternas() {
+        TestRows rows = new TestRows(jdbc);
+        UUID deleted = createUserWithAllData(rows);
+        long before = externalOffers();
+        assertThat(before).isPositive();
+
+        jdbc.update("DELETE FROM users WHERE id = ?", deleted);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM offer_suggestions WHERE user_id = ?", Long.class, deleted))
+                .isZero();
+        assertThat(externalOffers()).isEqualTo(before);
+    }
+
+    /** Una fila por tabla; la sugerencia está en INTERESA y enlazada a la oferta, el caso con más claves foráneas. */
+    private UUID createUserWithAllData(TestRows rows) {
+        UUID user = rows.userWithAllMvpData();
+        UUID offer = jdbc.queryForObject("SELECT id FROM job_offers WHERE user_id = ?", UUID.class, user);
+        rows.searchPreferences(user);
+        rows.suggestion(user, "INTERESA", null, TestRows.DEDUP_KEY, offer);
         return user;
+    }
+
+    private long externalOffers() {
+        return jdbc.queryForObject("SELECT count(*) FROM external_offers", Long.class);
     }
 
     private Map<String, Long> counts() {
