@@ -1,0 +1,90 @@
+[
+  {
+    "externalId": "1001",
+    "title": "Desarrollador/a Java Junior",
+    "company": "Guadalquivir Software (ficticia)",
+    "location": "Sevilla",
+    "snippet": "...buscamos una persona con Java, Spring Boot y PostgreSQL para un equipo de producto. Usamos Git y revisiones de código...",
+    "salaryText": "De 24000 a 28000 €/año",
+    "publisher": "portal-ejemplo.example",
+    "link": "https://example.com/ofertas/1001",
+    "daysAgo": 2
+  },
+  {
+    "externalId": "1002",
+    "title": "Programador/a Full Stack Java y React",
+    "company": "Giralda Digital (ficticia)",
+    "location": "Sevilla",
+    "snippet": "...desarrollo de aplicaciones web con Java en el backend y React en el frontend. Modalidad híbrida en Sevilla...",
+    "salaryText": null,
+    "publisher": "empleo-ejemplo.example",
+    "link": "https://example.com/ofertas/1002",
+    "daysAgo": 5
+  },
+  {
+    "externalId": "1003",
+    "title": "Desarrollador/a Backend Spring Boot",
+    "company": "Triana Tech (ficticia)",
+    "location": "Dos Hermanas, Sevilla",
+    "snippet": "...mantenimiento y evolución de APIs REST con Spring Boot. Se valora experiencia con contenedores...",
+    "salaryText": "27000 €/año",
+    "publisher": "portal-ejemplo.example",
+    "link": "https://example.com/ofertas/1003",
+    "daysAgo": 9
+  },
+  {
+    "externalId": "-1004",
+    "title": "DESARROLLADOR/A JAVA JUNIOR",
+    "company": "Guadalquivir Software (ficticia)",
+    "location": "Sevilla",
+    "snippet": "...buscamos una persona con Java, Spring Boot y PostgreSQL para un equipo de producto...",
+    "salaryText": null,
+    "publisher": "empleo-ejemplo.example",
+    "link": "https://example.com/ofertas/-1004",
+    "daysAgo": 1
+  },
+  {
+    "externalId": "1005",
+    "title": "Analista Programador/a Java",
+    "company": "Alcázar Sistemas (ficticia)",
+    "location": "Sevilla",
+    "snippet": "...proyecto de administración electrónica con Java y PostgreSQL en nuestras oficinas...",
+    "salaryText": null,
+    "publisher": "portal-ejemplo.example",
+    "link": "https://example.com/ofertas/1005",
+    "daysAgo": 45
+  },
+  {
+    "externalId": "1006",
+    "title": "Desarrollador/a Java (100 % remoto)",
+    "company": "Nube del Sur (ficticia)",
+    "location": "Sevilla",
+    "snippet": "...equipo distribuido, Java y Spring Boot, con horario flexible...",
+    "salaryText": "30000 €/año",
+    "publisher": "empleo-ejemplo.example",
+    "link": "https://example.com/ofertas/1006",
+    "daysAgo": 3
+  },
+  {
+    "externalId": "1007",
+    "title": "Senior Java Developer",
+    "company": "Cartuja Labs (ficticia)",
+    "location": "Sevilla",
+    "snippet": "...diseño de servicios con Java y Spring Boot. Más de 6 años de experiencia...",
+    "salaryText": "45000 €/año",
+    "publisher": "portal-ejemplo.example",
+    "link": "https://example.com/ofertas/1007",
+    "daysAgo": 4
+  },
+  {
+    "externalId": "1008",
+    "title": "Programador/a COBOL",
+    "company": "Maestranza Consultores (ficticia)",
+    "location": "Sevilla",
+    "snippet": "...mantenimiento de aplicaciones bancarias en entorno mainframe con COBOL y DB2...",
+    "salaryText": null,
+    "publisher": "empleo-ejemplo.example",
+    "link": "https://example.com/ofertas/1008",
+    "daysAgo": 6
+  }
+]

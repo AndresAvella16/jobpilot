@@ -79,6 +79,18 @@ jobpilot:
   cv-draft:
     ttl: 30m
     max-entries: 1000       # memoria acotada: como mucho ~50.000 caracteres por borrador
+  # Búsqueda automática de ofertas (F6, opcional, JP-BE-09).
+  job-search:
+    source-mode: ${JOB_SOURCE_MODE:}       # vacío o fake = ofertas de ejemplo · jooble · otro valor: no arranca
+    daily-request-limit: 20                # peticiones al día a la fuente, entre todos los usuarios
+    jooble:
+      base-url: https://es.jooble.org/api/ # la clave se añade a la ruta: esta URL completa nunca se registra
+      api-key: ${JOOBLE_API_KEY:}          # obligatoria con jooble: sin ella la app no arranca
+      timeout: 10s
+
+logging:
+  level:
+    org.springframework.web.client: INFO   # nunca en DEBUG: la URL de Jooble lleva la clave (sección 2.5)
 
 springdoc:
   api-docs:

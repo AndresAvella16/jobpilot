@@ -148,9 +148,9 @@ Las cinco funcionalidades del MVP funcionan de extremo a extremo: navegador → 
 | F3 | Análisis de encaje | ✅ Operativa: clasificación de cada requisito por la IA, puntuación calculada en Java, aviso de bloqueante y sugerencias | JP-BE-06, JP-FE-04 |
 | F4 | Carta y CV adaptados con PDF | ✅ Operativa: pestañas "Carta" y "CV adaptado" en el detalle de la oferta para generar con IA, editar (cada guardado es una versión nueva "Editada por mí"), ver el historial y exportar a PDF | JP-BE-07, JP-FE-05 |
 | F5 | Tablero de candidaturas | ✅ Operativa: "Guardar en el tablero" desde el detalle de la oferta y kanban en `/tablero`, con arrastre por ratón y teclado, panel de notas y fechas, y pestañas con "Mover a…" en móvil | JP-BE-08, JP-FE-06 |
-| F6 | Búsqueda automática de ofertas (opcional) | 🚧 En curso: especificada (JP-DOC-03) y con las tablas y entidades creadas (JP-DB-02); aún sin funcionalidad visible | JP-DB-02, JP-BE-09, JP-BE-10, JP-FE-07, JP-QA-02 |
+| F6 | Búsqueda automática de ofertas (opcional) | 🚧 En curso: especificada (JP-DOC-03), con el modelo de datos (JP-DB-02) y el acceso a la fuente de ofertas (JP-BE-09); aún sin funcionalidad visible | JP-DB-02, JP-BE-09, JP-BE-10, JP-FE-07, JP-QA-02 |
 
-**No implementado:** los *should-have* S1 y S2, la funcionalidad opcional F6 (solo la especificación y el modelo de datos) y el despliegue público, que es opcional. El detalle está en la [sección 8](#8-deuda-técnica-y-fuera-de-alcance).
+**No implementado:** los *should-have* S1 y S2, la funcionalidad opcional F6 (solo la especificación, el modelo de datos y el acceso a la fuente) y el despliegue público, que es opcional. El detalle está en la [sección 8](#8-deuda-técnica-y-fuera-de-alcance).
 
 > **Sobre la IA.** Por defecto la app funciona en modo `LLM_MODE=fake`: `FakeLlmGateway` devuelve respuestas fijas (`backend/src/main/resources/fake-llm/*.json`) para el CV, la oferta, el encaje, la carta y el CV adaptado. Así, todo el flujo es real (se guarda en la BD, Java calcula la puntuación y se ve en el navegador) menos la respuesta del modelo, y **se puede revisar sin API key**. Con `LLM_MODE=real` y una `ANTHROPIC_API_KEY`, `SpringAiLlmGateway` llama a Claude (por defecto `claude-sonnet-5-5`); se probó con la API real (capturas 06 y 07 de la sección 1.3). La validación automática con el modelo real es `LlmLiveIT` (JP-AI-01, ver 2.6).
 
@@ -311,7 +311,7 @@ JOOBLE_API_KEY=
 VITE_API_BASE_URL=/api/v1
 ```
 
-- `JOB_SOURCE_MODE` y `JOOBLE_API_KEY` son de la búsqueda automática (F6, opcional, ver 1.2). Vacías, la búsqueda usa `FakeJobSource` (ofertas de ejemplo de Sevilla) y no llama a nadie. Cuando esté implementada (JP-BE-09), para usar Jooble habrá que pedir una clave en es.jooble.org y poner `JOB_SOURCE_MODE=jooble`; sin clave, el backend no arrancará.
+- `JOB_SOURCE_MODE` y `JOOBLE_API_KEY` son de la búsqueda automática (F6, opcional, ver 1.2). Vacías, la búsqueda usa `FakeJobSource` (ofertas de ejemplo de Sevilla) y no llama a nadie. Para usar Jooble, pide una clave en es.jooble.org y pon `JOB_SOURCE_MODE=jooble`; sin clave, el backend no arranca. `JOB_SOURCE_MODE` solo admite vacío, `fake` o `jooble` (sin distinguir mayúsculas): con cualquier otro valor tampoco arranca, para que un error al escribirlo no haga pasar las ofertas de ejemplo por reales. La búsqueda que usa esta fuente llega con JP-BE-10.
 
 #### Paso 2 — Opción A: todo con Docker Compose (recomendada)
 
@@ -471,7 +471,7 @@ flowchart LR
     JREAL -. "HTTPS · máx. 20 peticiones/día" .-> JOOBLE["API de Jooble<br/>(agregador de ofertas)"]
 ```
 
-Las líneas discontinuas son la búsqueda automática (F6), opcional y aún sin implementar (ver 1.2).
+Las líneas discontinuas son la búsqueda automática (F6), opcional. Está implementada la parte de `JobSource` (JP-BE-09), pero aún no la llama nadie (ver 1.2).
 
 **Patrón elegido: monolito modular en capas + SPA desacoplada.**
 
@@ -543,7 +543,7 @@ Las líneas discontinuas son la búsqueda automática (F6), opcional y aún sin 
 | **Módulo `document`** | `LlmGateway`, CommonMark, OpenHTMLtoPDF | Genera la carta y el CV adaptado en Markdown, versiona los cambios y exporta a PDF. |
 | **Módulo `tracker`** | Spring Data JPA | Candidaturas, reglas de transición de estado (`ApplicationStatusPolicy`) e historial de cambios. |
 | **Módulo `ai`** | Spring AI (`ChatModel` + `BeanOutputConverter`) | Adaptador al modelo Claude. Plantillas de prompt versionadas en `resources/prompts/*.st` (con las reglas comunes en `_system-base.st`), conversión de la respuesta a `record` Java, validación del esquema y un reintento si la respuesta no es válida. `LLM_MODE` (`fake` por defecto, o `real`) elige el adaptador; en `real`, sin `ANTHROPIC_API_KEY` la app no arranca. Con el perfil `e2e`, `real` no se admite: la app no arranca aunque haya API key. Cada llamada puede cambiar `maxTokens` sobre la configuración general (`spring.ai.anthropic.chat.*`, 4.096 tokens): la extracción del CV usa 8.192, para que un CV largo no se corte; ofertas y análisis usan la general. No se envía `temperature`: `claude-sonnet-5-5` la rechaza con un 400 (*"`temperature` is deprecated for this model"*, comprobado en JP-BE-04). |
-| **Módulo `jobsearch`** (F6, opcional) | `JobSource` (`JoobleJobSource` / `FakeJobSource`), Spring `RestClient`, `@Scheduled` | Preferencias de búsqueda, búsqueda diaria y bajo demanda, filtro en Java (`OfferFilter`, `RemoteDetector`, `SeniorityDetector`, `SkillMatcher`: Java puro, sin Spring), cupo diario global de peticiones y sugerencias ("Me interesa" crea la oferta con el servicio de `offer`). `JOB_SOURCE_MODE` (vacío o `fake` por defecto, o `jooble`) elige la fuente; con `jooble`, sin `JOOBLE_API_KEY` la app no arranca. Ver HU-06. |
+| **Módulo `jobsearch`** (F6, opcional) | `JobSource` (`JoobleJobSource` / `FakeJobSource`), Spring `RestClient`, `@Scheduled` | Preferencias de búsqueda, búsqueda diaria y bajo demanda, filtro en Java (`OfferFilter`, `RemoteDetector`, `SeniorityDetector`, `SkillMatcher`: Java puro, sin Spring), cupo diario global de peticiones y sugerencias ("Me interesa" crea la oferta con el servicio de `offer`). `JOB_SOURCE_MODE` (vacío o `fake` por defecto, o `jooble`) elige la fuente; con `jooble` y sin `JOOBLE_API_KEY`, o con cualquier otro valor, la app no arranca. Ver HU-06. |
 | **Persistencia** | PostgreSQL 16, Spring Data JPA (Hibernate), Flyway | Modelo relacional, migraciones versionadas y datos de prueba. |
 | **Módulo `shared`** | Spring Security, Bucket4j, Bean Validation | Configuración (`Clock` de `Europe/Madrid`, OpenAPI, comprobación de variables obligatorias), seguridad JWT, límites de peticiones, validadores comunes y el `@RestControllerAdvice` único que devuelve `ProblemDetail`. |
 | **Tests** | JUnit 6, Mockito, AssertJ, Testcontainers, MockMvc, JaCoCo, Vitest, React Testing Library, MSW, Playwright for Java | Ver sección 2.6. |
@@ -682,7 +682,7 @@ El despliegue público es opcional en el máster y no se ha hecho. La evidencia 
 | **Mitigación de *prompt injection*** | El texto del CV y de la oferta se envía delimitado y marcado como *datos* en el prompt de sistema. El modelo no tiene herramientas ni acceso a nada. Su respuesta se valida contra un esquema estricto antes de usarla, y la puntuación la calcula Java, no el modelo. |
 | **Sin SSRF** | El backend nunca descarga la URL que introduce el usuario; solo la guarda como texto. La búsqueda automática (F6) solo llama a una URL fija de la configuración (`jobpilot.job-search.jooble.base-url`); los enlaces de las ofertas tampoco se descargan nunca: los abre el usuario en su navegador. |
 | **Clave de Jooble (F6)** | La API de Jooble lleva la clave **en la ruta de la URL** (`POST https://es.jooble.org/api/{key}`), así que esa URL nunca se registra: ni en los logs propios ni en los mensajes de excepción. Los errores de `RestClient` incluyen la URL en su mensaje, por eso `JoobleJobSource` los convierte en `JobSourceUnavailableException` **sin la excepción original** y solo registra el estado HTTP o el tipo de error; el log de `org.springframework.web.client` no baja de `INFO`. Un test con `OutputCaptureExtension` comprueba que la clave no aparece en la salida, ni siquiera cuando Jooble falla (JP-BE-09). La clave se lee de `JOOBLE_API_KEY` y solo es obligatoria con `JOB_SOURCE_MODE=jooble`. |
-| **Contenido externo (F6)** | El título y el extracto de Jooble vienen con HTML (`<b>`, `&nbsp;`): `JoobleJobSource` lo convierte a texto plano antes de guardarlo y el frontend lo pinta como texto (React lo escapa), nunca como HTML. Los enlaces se abren con `rel="noopener noreferrer"`. |
+| **Contenido externo (F6)** | El título y el extracto de Jooble vienen con HTML (`<b>`, `&nbsp;`): `JoobleJobSource` lo convierte a texto plano antes de guardarlo y el frontend lo pinta como texto (React lo escapa), nunca como HTML. Solo se aceptan enlaces `http(s)`: una oferta con otro esquema (p. ej. `javascript:`) se descarta. Los enlaces se abren con `rel="noopener noreferrer"`. |
 | **Límite de peticiones** | Única fuente de verdad de los límites de uso (IA, login y búsqueda automática). Por usuario: 30 peticiones por hora a los endpoints que llaman al LLM, con Bucket4j; si se supera, `429` con `Retry-After`. Global: un `Semaphore` permite como máximo 3 llamadas simultáneas al LLM; si no hay hueco, `503` con `Retry-After`. Esto protege del abuso, controla el coste y evita agotar los hilos del servidor. **Login:** máximo 10 intentos por minuto por IP + email en `POST /auth/login` (cuentan todos, correctos o no, y se comprueba antes de la contraseña), también con Bucket4j; si se supera, `429` con `Retry-After`, para frenar los ataques de fuerza bruta. Los cubos se recargan de forma progresiva (30/h = una petición cada 2 min), las peticiones que no pasan la validación (400) o que no llegan a la IA (404, 409) no gastan cupo, y el 429 es `rate-limit-exceeded`. La IP del cliente la da Tomcat (`server.forward-headers-strategy: native`): solo acepta `X-Forwarded-For` si la petición llega desde un proxy interno (nginx en la red de Docker), y nginx sustituye esa cabecera en lugar de añadir a la que mande el cliente (JP-BE-05). **Búsqueda automática (F6):** "Buscar ahora" (`POST /job-search/runs`) admite 2 peticiones por usuario cada 24 h (Bucket4j, recarga progresiva; `429 rate-limit-exceeded`), y todas las búsquedas juntas (diaria y manuales, de todos los usuarios) tienen un **tope global de 20 peticiones al día a Jooble** (de las 100 que permite su clave), contado en la BD (`job_source_daily_usage`) por día de `Europe/Madrid`; si se agota, `503 job-source-quota-exhausted` con `Retry-After` hasta las 0:00. La búsqueda no llama a la IA; "Me interesa" sí (extracción de la oferta), con el cupo de 30/h de siempre. |
 | **CORS** | Solo se permite el origen del frontend (`CORS_ALLOWED_ORIGINS`). |
 | **Cabeceras de seguridad (nginx)** | `frontend/nginx.conf` envía `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` y `Permissions-Policy`. La CSP es `default-src 'self'` con **`script-src 'self'` estricto** (sin scripts en línea ni `eval`): es la mitigación principal frente a un XSS que intentara leer el JWT de `localStorage`. **`style-src` permite `'unsafe-inline'`** porque dnd-kit (tablero, JP-FE-06) mueve las tarjetas con estilos en línea (`style="transform: …"`); los estilos en línea no ejecutan código, y el riesgo que queda (inyección de CSS) es mucho menor. Además: `connect-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'` y `frame-ancestors 'none'`. |
@@ -1134,7 +1134,7 @@ Las cuatro tablas siguientes son de F6 (HU-06) y las crea `V4__job_search.sql` (
 | enabled | BOOLEAN | NOT NULL DEFAULT false | Interruptor. Desactivada, el usuario no entra en la búsqueda diaria y "Buscar ahora" responde `409 job-search-disabled`. |
 | keywords | JSONB | NOT NULL DEFAULT '[]', CHECK (jsonb_typeof(keywords) = 'array' AND jsonb_array_length(keywords) <= 3); CHECK (NOT enabled OR jsonb_array_length(keywords) >= 1) | Puestos que se buscan, p. ej. `["Desarrollador Java", "Desarrollador Full Stack"]`. Una petición a la fuente por puesto. La forma de cada elemento (texto de 2 a 80 caracteres, sin repetir sin distinguir mayúsculas) la valida la aplicación. |
 | city | VARCHAR(120) | CHECK (NOT enabled OR city IS NOT NULL) | Se envía a la fuente como `location`. |
-| radius_km | SMALLINT | NOT NULL DEFAULT 26, CHECK IN (0, 4, 8, 16, 26, 40, 80) | Radio alrededor de la ciudad. Valores de la documentación de la API de Jooble (`radius`); se confirman en JP-BE-09. |
+| radius_km | SMALLINT | NOT NULL DEFAULT 26, CHECK IN (0, 4, 8, 16, 26, 40, 80) | Radio alrededor de la ciudad. Son los valores que admite el parámetro `radius` en la documentación oficial de la API de Jooble, que lo define como texto (`"26"`). |
 | accepts_remote | BOOLEAN | NOT NULL DEFAULT false | Si es false, se filtran las ofertas en las que se detecta remoto (ver HU-06). |
 | last_search_at | TIMESTAMPTZ | | Fin de la última búsqueda **completa** (todos los puestos). Si el cupo global se acaba a mitad, no se actualiza y el usuario va primero en la siguiente búsqueda diaria. |
 | created_at / updated_at | TIMESTAMPTZ | NOT NULL | |
@@ -1145,7 +1145,7 @@ Las cuatro tablas siguientes son de F6 (HU-06) y las crea `V4__job_search.sql` (
 |---|---|---|---|
 | id | UUID | PK | |
 | source | VARCHAR(12) | NOT NULL, CHECK IN (JOOBLE, FAKE); UNIQUE (source, external_id) | Fuente que la devolvió. **Primera deduplicación:** una oferta de la fuente se guarda una sola vez, aunque la reciban varios usuarios o varias búsquedas. |
-| external_id | VARCHAR(40) | NOT NULL | `id` de la fuente. En Jooble es un entero de 64 bits con signo (puede ser negativo), por eso se guarda como texto. |
+| external_id | VARCHAR(40) | NOT NULL | `id` de la fuente. Una oferta sin `id`, sin título o sin un enlace válido (`http(s)`, como máximo 2048 caracteres) se descarta al recibirla, sin afectar a las demás. En Jooble es un entero de 64 bits con signo (puede ser negativo), por eso se guarda como texto. |
 | title | VARCHAR(300) | NOT NULL | Texto plano (sin HTML). Los campos de texto que superan su longitud se recortan en Java. |
 | company | VARCHAR(200) | | Tal como lo da la fuente. En Jooble no es fiable: en la prueba, 25 de 39 ofertas decían "Jobleads" (un revendedor). |
 | location | VARCHAR(200) | | |
@@ -2255,8 +2255,8 @@ Los 18 tickets del MVP están hechos y fusionados en `main`; JP-OPS-02 es poster
 | ID | Tipo | Título | HU | SP | Estado |
 |---|---|---|---|---|---|
 | JP-DOC-03 | Documentación | Especificación de la búsqueda automática de ofertas | HU-06 | 1 | ✅ Hecho ([PR #9](https://github.com/AndresAvella16/jobpilot/pull/9)) |
-| JP-DB-02 | Base de datos | `V4__job_search.sql` y entidades de la búsqueda | HU-06 | 2 | 📝 En revisión |
-| JP-BE-09 | Backend | Puerto `JobSource`, adaptador de Jooble, `FakeJobSource` y cupo diario | HU-06 | 3 | ⏳ Pendiente |
+| JP-DB-02 | Base de datos | `V4__job_search.sql` y entidades de la búsqueda | HU-06 | 2 | ✅ Hecho ([PR #10](https://github.com/AndresAvella16/jobpilot/pull/10)) |
+| JP-BE-09 | Backend | Puerto `JobSource`, adaptador de Jooble, `FakeJobSource` y cupo diario | HU-06 | 3 | 📝 En revisión |
 | JP-BE-10 | Backend | Preferencias, filtro, búsqueda diaria y API de sugerencias | HU-06 | 5 | ⏳ Pendiente |
 | JP-FE-07 | Frontend | Página "Ofertas para ti" y preferencias de búsqueda | HU-06 | 5 | ⏳ Pendiente |
 | JP-QA-02 | Tests | E2E de la búsqueda automática con `FakeJobSource` | HU-06 | 2 | ⏳ Pendiente |
@@ -2433,7 +2433,7 @@ Crear la página `/tablero`, con las candidaturas del usuario en 5 columnas y la
 
 #### JP-DB-02 — `V4__job_search.sql` y entidades de la búsqueda
 
-**Tipo:** Base de datos · **Estimación:** 2 SP · **Dependencias:** JP-DOC-03 · **Estado:** 📝 En revisión
+**Tipo:** Base de datos · **Estimación:** 2 SP · **Dependencias:** JP-DOC-03 · **Estado:** ✅ Hecho ([PR #10](https://github.com/AndresAvella16/jobpilot/pull/10))
 
 **Alcance**
 
@@ -2455,28 +2455,22 @@ Crear la página `/tablero`, con las candidaturas del usuario en 5 columnas y la
 
 #### JP-BE-09 — Puerto `JobSource`, adaptador de Jooble, `FakeJobSource` y cupo diario
 
-**Tipo:** Backend · **Estimación:** 3 SP · **Dependencias:** JP-DB-02
+**Tipo:** Backend · **Estimación:** 3 SP · **Dependencias:** JP-DB-02 · **Estado:** 📝 En revisión
 
 **Alcance**
 
-1. `JobSource` (interfaz): `search(JobQuery)` → `List<ExternalJob>`, con `JobQuery(keyword, city, radiusKm)`. Los DTO de Jooble no salen de su adaptador.
-2. `JoobleJobSource` (`JOB_SOURCE_MODE=jooble`) con `RestClient`: `POST {base-url}{key}` con `keywords`, `location` y `radius`, tiempo máximo de 10 s y 1 página. Limpia el HTML, recorta los textos y convierte `updated` en fecha. Antes de implementarlo, confirmar en la documentación de Jooble los valores de `radius`.
-3. `FakeJobSource` (cualquier otro valor de `JOB_SOURCE_MODE`, también vacío): ofertas de ejemplo de Sevilla con empresas ficticias desde `fake-job-source/sevilla.json`, con fechas relativas a hoy y al menos un caso de cada motivo de filtrado (salvo OTRA_UBICACION, que solo aparece al cambiar las preferencias).
+1. `JobSource` (interfaz): `search(JobQuery)` → `List<ExternalJob>`, con `JobQuery(keyword, city, radiusKm)`, y `type()`, que dice qué fuente es (y qué cupo gasta). Los DTO de Jooble no salen de su adaptador.
+2. `JoobleJobSource` (`JOB_SOURCE_MODE=jooble`) con `RestClient`: `POST {base-url}{key}` con `keywords`, `location` y `radius`, tiempo máximo de 10 s y 1 página. Limpia el HTML, recorta los textos y convierte `updated` en fecha. `radius` se envía como texto (`"26"`), con los valores de la documentación oficial ("REST API documentation", jooblehelpcenter.freshdesk.com): 0, 4, 8, 16, 26, 40 y 80. Descarta las ofertas sin `id`, título o enlace válido (`http(s)`, como máximo 2048 caracteres) y registra cuántas, sin la URL de la petición.
+3. `FakeJobSource` (`JOB_SOURCE_MODE` vacío o `fake`): ofertas de ejemplo de Sevilla con empresas ficticias desde `fake-job-source/sevilla.json`, con fechas relativas a hoy y al menos un caso de cada uno de los 5 motivos de filtrado que pueden darse al recibir una oferta. El sexto, OTRA_UBICACION, depende de cambiar de ciudad o de radio y se prueba en JP-BE-10. Cualquier otro valor de `JOB_SOURCE_MODE` impide arrancar, con un mensaje que dice los valores válidos.
 4. `RemoteDetector` (Java puro), que se calcula al recibir la oferta.
-5. Cupo diario: reserva atómica en `job_source_daily_usage` antes de cada petición (ver 3.2).
-6. Configuración `jobpilot.job-search.*` (ver abajo) y variables `JOB_SOURCE_MODE` y `JOOBLE_API_KEY` en `docker-compose.yml`.
+5. Cupo diario: reserva atómica en `job_source_daily_usage` antes de cada petición (ver 3.2), en `JobSourceQuota`. La pide `JobSearchService` (JP-BE-10).
+6. Configuración de la fuente en `jobpilot.job-search.*` (ver abajo; el resto llega con JP-BE-10) y variables `JOB_SOURCE_MODE` y `JOOBLE_API_KEY` en `docker-compose.yml`.
 
 ```yaml
 jobpilot:
   job-search:
-    source-mode: ${JOB_SOURCE_MODE:}       # solo "jooble" activa Jooble; vacío o cualquier otro valor = fake
-    scheduler-enabled: true                # false en los tests de integración
-    cron: "0 0 8 * * *"
-    zone: Europe/Madrid
+    source-mode: ${JOB_SOURCE_MODE:}       # vacío o fake = ofertas de ejemplo · jooble · otro valor: no arranca
     daily-request-limit: 20                # tope global; en e2e se sube (solo usa la fuente fake)
-    manual-runs-per-day: 2                 # "Buscar ahora", por usuario cada 24 h
-    max-offer-age-days: 30
-    senior-min-years: 5
     jooble:
       base-url: https://es.jooble.org/api/
       api-key: ${JOOBLE_API_KEY:}          # obligatoria con jooble: sin ella la app no arranca
@@ -2487,12 +2481,13 @@ jobpilot:
 
 **Criterios de aceptación**
 
-- [ ] Con `JOB_SOURCE_MODE` vacío se usa `FakeJobSource` y no hay ninguna llamada externa. Con `jooble` y sin clave, la app no arranca y el mensaje no incluye la clave.
-- [ ] Una respuesta con HTML, `id` negativo y salario vacío se convierte bien a `ExternalJob`.
-- [ ] Un 4xx, un 5xx, un *timeout* o un JSON no válido lanzan `JobSourceUnavailableException` sin la excepción original, y la clave no aparece en el mensaje ni en los logs.
-- [ ] La petición 21 del día no se hace, aunque dos búsquedas lleguen a la vez, y el contador empieza de cero a las 0:00 de Madrid.
+- [x] Con `JOB_SOURCE_MODE` vacío o `fake` se usa `FakeJobSource` y no hay ninguna llamada externa. Con `jooble` y sin clave, o con un valor desconocido, la app no arranca y el mensaje no incluye la clave.
+- [x] Una respuesta con HTML, `id` negativo y salario vacío se convierte bien a `ExternalJob`.
+- [x] Un 4xx, un 5xx, un *timeout* o un JSON no válido lanzan `JobSourceUnavailableException` sin la excepción original, y la clave no aparece en el mensaje ni en los logs.
+- [x] La petición 21 del día no obtiene cupo, aunque dos búsquedas lleguen a la vez, y el contador empieza de cero a las 0:00 de Madrid.
+- [x] Las ofertas de ejemplo cubren los 5 motivos de filtrado que pueden darse al recibir una oferta (todos menos OTRA_UBICACION).
 
-**Tests:** `JoobleJobSourceTest` (`MockRestServiceServer`, con una respuesta inventada con la forma de la real), `JoobleKeyLeakTest` (`OutputCaptureExtension`), `RemoteDetectorTest`, `JobSourceConfigTest` y `JobSourceQuotaIT` (Testcontainers, con concurrencia y `Clock` fijo).
+**Tests:** `JoobleJobSourceTest` (`MockRestServiceServer`, con una respuesta inventada con la forma de la real), `JoobleKeyLeakTest` (`OutputCaptureExtension`), `RemoteDetectorTest`, `HtmlTextTest`, `FakeJobSourceTest`, `JobSourceConfigTest` y `JobSourceQuotaIT` (Testcontainers, con concurrencia y `Clock` fijo).
 
 #### JP-BE-10 — Preferencias, filtro, búsqueda diaria y API de sugerencias
 
@@ -2502,11 +2497,23 @@ jobpilot:
 
 1. Los 6 endpoints `/job-search/**` de la sección 4, con sus errores.
 2. Lógica en Java puro (`jobsearch/domain/`): `KeywordSuggester` (titular y puestos del perfil), `SkillMatcher`, `SeniorityDetector` y `OfferFilter`, con las 6 reglas de la HU-06 (`DedupKey` ya existe desde JP-DB-02).
-3. `JobSearchService`: para cada puesto, reserva cupo, llama a la fuente **fuera de transacciones** y guarda cada respuesta en una transacción corta (`ON CONFLICT DO NOTHING` en las dos deduplicaciones), con la ciudad y el radio de la búsqueda en cada sugerencia. Si la oferta ya tenía una sugerencia en NUEVA o FILTRADA, actualiza su ciudad y su radio (misma ciudad → el menor de los dos radios; otra ciudad → los nuevos) y la vuelve a filtrar; INTERESA y DESCARTADA no se tocan.
+3. `JobSearchService`: para cada puesto, reserva cupo con `JobSourceQuota` (si no queda, no llama), llama a la fuente **fuera de transacciones** y guarda cada respuesta en una transacción corta (`ON CONFLICT DO NOTHING` en las dos deduplicaciones), con la ciudad y el radio de la búsqueda en cada sugerencia. Si la oferta ya tenía una sugerencia en NUEVA o FILTRADA, actualiza su ciudad y su radio (misma ciudad → el menor de los dos radios; otra ciudad → los nuevos) y la vuelve a filtrar; INTERESA y DESCARTADA no se tocan.
 4. `JobSearchScheduler`: `@Scheduled` a las 8:00 y recuperación al arrancar (`ApplicationReadyEvent`), con el mismo método: usuarios activados sin búsqueda completa hoy, primero los que llevan más tiempo sin ella. Un fallo con un usuario no detiene a los demás.
 5. "Me interesa": crea la oferta con el servicio de `offer` y enlaza la sugerencia en la misma transacción corta, antes de llamar a la IA. "Descartar": `PATCH` a DESCARTADA.
 6. Límite de "Buscar ahora" con Bucket4j (2 por usuario cada 24 h).
 7. `SuggestionRefilterService`: al guardar las preferencias o el perfil, vuelve a aplicar `OfferFilter` a las sugerencias NUEVA y FILTRADA del usuario, en la misma transacción que el guardado y sin llamar a `JobSource` ni a la IA. `profile` no depende de `jobsearch`: publica un evento de Spring (`ProfileSavedEvent`) que `jobsearch` escucha de forma síncrona. Primero se ocultan las que dejan de pasar y después se muestran las nuevas, para respetar el índice único parcial de `dedup_key`.
+8. El resto de la configuración `jobpilot.job-search.*`:
+
+```yaml
+jobpilot:
+  job-search:
+    scheduler-enabled: true                # false en los tests de integración
+    cron: "0 0 8 * * *"
+    zone: Europe/Madrid
+    manual-runs-per-day: 2                 # "Buscar ahora", por usuario cada 24 h
+    max-offer-age-days: 30
+    senior-min-years: 5
+```
 
 **Criterios de aceptación**
 
@@ -2624,7 +2631,7 @@ Cada ticket se desarrolla en su propia rama y se fusiona en `main` con una PR **
 
 - **Should-have S1 (preparación de entrevista) y S2 (recordatorios por email):** no se han implementado. Eran deseables, fuera del alcance obligatorio (ver 1.2).
 - **Despliegue público:** es opcional en el máster y no se ha hecho. La evidencia de funcionamiento es el vídeo (ver 0.4) y el repositorio con credenciales de prueba y pasos de verificación (ver 1.4). El diseño previsto está en 2.4.
-- **Búsqueda automática de ofertas (F6, HU-06):** es opcional y posterior al MVP. Está especificada (JP-DOC-03) y tiene el modelo de datos (JP-DB-02), pero el resto no está implementado; sus tickets están en la sección 6.
+- **Búsqueda automática de ofertas (F6, HU-06):** es opcional y posterior al MVP. Está especificada (JP-DOC-03) y tiene el modelo de datos (JP-DB-02) y el acceso a la fuente de ofertas (JP-BE-09), pero el resto no está implementado; sus tickets están en la sección 6.
 - **Decisiones explícitas de producto:** ni scraping de portales de empleo ni envío automático de candidaturas (ver 1.2). Usar la API oficial de Jooble (F6) **no es scraping**: es un servicio pensado para eso, con clave propia y límite de peticiones; el backend no descarga páginas de ningún portal y el texto completo de la oferta lo sigue pegando el usuario.
 
 ### 8.2. Deuda técnica conocida
